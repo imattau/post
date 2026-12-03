@@ -7,7 +7,7 @@ export { sendMessage, replyToThread, decryptEvent, decryptIncoming, parseMessage
 export type { SendOptions, SendResult, SignerKey } from "./messages";
 export { fetchProfile, resolveNip05, searchProfiles, batchFetchProfiles, fetchContactList } from "./profiles";
 export { uploadBlob, downloadBlob, deleteBlob } from "./blossom";
-export type { BlossomServer } from "./blossom";
+export type { BlossomServer, BlossomSigner } from "./blossom";
 export { fetchRelayList, fetchBlossomList } from "./relay-list";
 export { encryptDriveBlob, decryptDriveBlob, isDriveEncryptionAvailable, encryptContentForOwner, decryptContentForOwner, createFileMetadataEvent, createFolderEvent, parseFileMetadataEvent, parseFolderEvent } from "./drive";
 export { encryptAttachment, decryptAttachment, wrapFileKey, unwrapFileKey } from "./attachments";

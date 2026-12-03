@@ -61,7 +61,7 @@ export default function ProfileSetupPage() {
         type="text"
         value={displayName}
         onChange={(e) => setDisplayName(e.target.value)}
-        className="mt-2 w-[624px] h-[48px] rounded-[12px] bg-sidebar border border-border px-4 text-[12px] text-text-near-white outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="mt-2 w-full max-w-[624px] h-[48px] rounded-[12px] bg-sidebar border border-border px-4 text-[12px] text-text-near-white outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       />
 
       <label className="block text-[11px] font-medium text-text-secondary mt-4">
@@ -71,7 +71,7 @@ export default function ProfileSetupPage() {
         type="text"
         value={username}
         onChange={(e) => setUsername(e.target.value)}
-        className="mt-2 w-[624px] h-[48px] rounded-[12px] bg-sidebar border border-border px-4 text-[12px] text-text-near-white outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="mt-2 w-full max-w-[624px] h-[48px] rounded-[12px] bg-sidebar border border-border px-4 text-[12px] text-text-near-white outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
       />
 
       <label className="block text-[11px] font-medium text-text-secondary mt-4">
@@ -81,7 +81,7 @@ export default function ProfileSetupPage() {
         value={about}
         onChange={(e) => setAbout(e.target.value)}
         placeholder="A short introduction..."
-        className="mt-2 w-[624px] h-[104px] rounded-[12px] bg-sidebar border border-border px-4 py-3 text-[12px] text-text-near-white outline-none resize-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 placeholder:text-text-tertiary"
+        className="mt-2 w-full max-w-[624px] h-[104px] rounded-[12px] bg-sidebar border border-border px-4 py-3 text-[12px] text-text-near-white outline-none resize-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 placeholder:text-text-tertiary"
       />
 
       {error && (
@@ -91,7 +91,7 @@ export default function ProfileSetupPage() {
       <button
         onClick={handleContinue}
         disabled={saving}
-        className="mt-6 w-[624px] h-[50px] rounded-[13px] bg-brand text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40 hover:brightness-110 transition-all"
+        className="mt-6 w-full max-w-[624px] h-[50px] rounded-[13px] bg-brand text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40 hover:brightness-110 transition-all"
       >
         {saving ? "Saving..." : "Continue to Post"}
       </button>

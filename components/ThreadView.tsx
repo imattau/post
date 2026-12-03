@@ -5,14 +5,16 @@ import type { Message, Profile } from "@post/nostr-core";
 import { useProfilesStore } from "@/lib/stores/profiles";
 import RelativeTime from "./RelativeTime";
 
-function senderName(pubkey: string, profiles: Record<string, Profile>): string {
+function senderName(pubkey: string | undefined, profiles: Record<string, Profile>): string {
+  if (!pubkey) return "Unknown";
   const profile = profiles[pubkey];
   if (profile?.name) return profile.name;
   if (profile?.displayName) return profile.displayName;
   return `${pubkey.slice(0, 12)}…`;
 }
 
-function senderInitials(pubkey: string, profiles: Record<string, Profile>): string {
+function senderInitials(pubkey: string | undefined, profiles: Record<string, Profile>): string {
+  if (!pubkey) return "?";
   const profile = profiles[pubkey];
   if (profile?.name) return profile.name.slice(0, 2).toUpperCase();
   if (profile?.displayName) return profile.displayName.slice(0, 2).toUpperCase();
@@ -64,7 +66,7 @@ const ThreadView = memo(function ThreadView({
                 </p>
               )}
               <p className="text-[11px] text-text-tertiary truncate mt-0.5">
-                {msg.preview || msg.content.slice(0, 120)}
+                {msg.preview || (msg.content ?? "").slice(0, 120)}
               </p>
             </div>
           </button>

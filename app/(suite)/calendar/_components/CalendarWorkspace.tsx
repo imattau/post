@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,22 @@ export default function CalendarWorkspace() {
     void load();
   }, [load]);
 
+  const searchParams = useSearchParams();
+  const eventParam = searchParams.get("event");
+  const calendarParam = searchParams.get("calendar");
+  useEffect(() => {
+    if (eventParam) selectEvent(eventParam);
+  }, [eventParam, selectEvent]);
+
   const calendarById = useMemo(() => new Map(calendars.map((calendar) => [calendar.id, calendar])), [calendars]);
+  useEffect(() => {
+    if (calendarParam) {
+      const target = calendarById.get(calendarParam);
+      if (target && !target.enabled) {
+        void toggleCalendar(calendarParam);
+      }
+    }
+  }, [calendarParam, calendarById, toggleCalendar]);
   const visibleEvents = useMemo(
     () => events.filter((event) => {
       const calId = eventCalendarIds[event.id];
@@ -59,7 +75,16 @@ export default function CalendarWorkspace() {
     [selectedEventId, visibleEvents]
   );
 
-  const selectedEventCalendar = selectedEvent ? calendarById.get(eventCalendarIds[selectedEvent.id] ?? "") : null;
+  const selectedEventCalendar = selectedEvent
+    ? (calendarById.get(eventCalendarIds[selectedEvent.id] ?? "") ??
+      calendars[0] ?? {
+        id: "personal",
+        name: "Personal",
+        color: "var(--color-brand)",
+        enabled: true,
+        eventCount: 0,
+      })
+    : null;
   const today = new Date();
 
   if (loading && events.length === 0) {
@@ -75,7 +100,7 @@ export default function CalendarWorkspace() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-canvas text-text-primary">
-      <div className="grid min-h-0 flex-1 grid-cols-[248px_minmax(0,1fr)_352px] divide-x divide-border">
+      <div className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_352px] divide-x divide-border">
         <aside className="flex min-h-0 flex-col overflow-y-auto bg-sidebar px-6 pb-5 pt-[24px]">
           <div>
             <h1 className="text-[22px] font-semibold text-text-near-white">Calendar</h1>
@@ -115,7 +140,7 @@ export default function CalendarWorkspace() {
                     <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: calendar.color }} />
                     <span className="text-[12px] font-medium text-text-near-white">{calendar.name}</span>
                   </div>
-                  <span className="text-[11px] text-ok">✓</span>
+                  {calendar.enabled ? <span className="text-[11px] text-ok">✓</span> : <span className="text-[11px] text-text-tertiary">–</span>}
                 </button>
               ))}
             </div>
@@ -147,17 +172,17 @@ export default function CalendarWorkspace() {
           </section>
         </aside>
 
-        <main className="flex min-h-0 flex-col overflow-y-auto bg-canvas px-5 pb-5 pt-[24px]">
+        <main className="flex min-h-0 min-w-0 flex-col overflow-y-auto bg-canvas px-5 pb-5 pt-[24px]">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-[28px] font-semibold tracking-[-0.02em] text-text-near-white">{monthLabel(activeMonth)}</h2>
               <p className="mt-1 text-[11px] text-text-tertiary">Month view for your published and shared events</p>
             </div>
-            <CalendarViewControls activeView={viewMode} onToday={goToToday} onPrevious={previousMonth} onNext={nextMonth} />
+            <CalendarViewControls activeView={viewMode} onToday={goToToday} onPrevious={previousMonth} onNext={nextMonth} showMore />
           </div>
 
           <div className="mt-5 overflow-hidden rounded-[16px] border border-border shadow-[0_18px_36px_rgba(0,0,0,0.22)]">
-            <div className="grid grid-cols-7 border-b border-border bg-[#121721] text-[11px] text-text-tertiary">
+            <div className="grid grid-cols-7 border-b border-border bg-sidebar text-[11px] text-text-tertiary">
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day, i) => (
                 <div key={day} className={`px-3 py-2 text-left ${!showWeekends && i >= 5 ? "hidden" : ""}`}>
                   {day}
@@ -216,7 +241,7 @@ export default function CalendarWorkspace() {
                           role="button"
                           tabIndex={0}
                           className={`group relative min-h-[156px] border-r border-border p-2 text-left last:border-r-0 ${
-                            dayInMonth ? "bg-canvas" : "bg-[#0C1016]"
+                            dayInMonth ? "bg-canvas" : "bg-dock/60"
                           } ${hasToday || selected ? "z-10" : ""}`}
                         >
                           <div className="flex items-start justify-between">
@@ -304,7 +329,7 @@ export default function CalendarWorkspace() {
           </div>
         </main>
 
-        <aside className="flex min-h-0 flex-col overflow-y-auto bg-canvas px-5 pb-5 pt-[24px]">
+        <aside className="hidden xl:flex min-h-0 flex-col overflow-y-auto bg-canvas px-5 pb-5 pt-[24px]">
           <div className="flex items-start justify-between">
             <h2 className="text-[18px] font-semibold text-text-near-white">Event details</h2>
             <button

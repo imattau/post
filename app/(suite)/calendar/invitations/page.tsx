@@ -82,7 +82,7 @@ export default function CalendarInvitationsPage() {
         {invitations.map((event) => {
           const calendar = calendarById.get(eventCalendarIds[event.id] ?? "");
           return (
-            <div key={event.id} className="rounded-[14px] border border-border bg-[#10151D] p-4">
+            <div key={event.id} className="rounded-[14px] border border-border bg-sidebar p-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-[16px] font-medium text-text-near-white">{event.title}</p>

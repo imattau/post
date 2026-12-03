@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { type ContactStatus, type ContactView, useContactsStore } from "@/lib/stores/contacts";
 import { useSearchSimple } from "@/lib/useSearch";
 import { graph, EDGE } from "@/lib/db/poly";
+import EmptyState from "@/components/EmptyState";
+import { MenuRoot, MenuTrigger, MenuPopup, MenuItem } from "@/components/ui/menu";
 
 type ContactsTab = "Overview" | "Following" | "Muted" | "Blocked";
 
@@ -32,8 +35,11 @@ function StatusChip({ status }: { status: string }) {
 export default function ContactsPage() {
   const [activeTab, setActiveTab] = useState<ContactsTab>("Overview");
   const [selectedContact, setSelectedContact] = useState<ContactView | null>(null);
+  const [newContactInput, setNewContactInput] = useState("");
+  const [addingContact, setAddingContact] = useState(false);
   const contacts = useContactsStore((s) => s.contacts);
   const loadContacts = useContactsStore((s) => s.loadContacts);
+  const addContact = useContactsStore((s) => s.addContact);
   const setStatus = useContactsStore((s) => s.setStatus);
   const { query: searchQuery, setQuery: setSearchQuery, results: searched } = useSearchSimple({
     items: contacts,
@@ -49,12 +55,26 @@ export default function ContactsPage() {
     { label: "Following", value: contacts.filter((contact) => contact.status === "Following").length },
     { label: "Muted", value: contacts.filter((contact) => contact.status === "Muted").length },
     { label: "Blocked", value: contacts.filter((contact) => contact.status === "Blocked").length },
-    { label: "Groups", value: contacts.filter((c) => graph.getEdgeSources(c.pubkey, EDGE.HAS_MEMBER).length > 0).reduce((sum) => sum + 1, 0) },
+    { label: "Groups", value: contacts.filter((c) => graph.getEdgeSources(c.pubkey, EDGE.HAS_MEMBER).length > 0).length },
   ];
 
   const updateStatus = async (contact: ContactView, status: ContactStatus) => {
     await setStatus(contact.id, status);
     setSelectedContact((current) => current?.id === contact.id ? { ...current, status } : current);
+  };
+
+  const handleAddContact = async () => {
+    if (!newContactInput.trim() || addingContact) return;
+    setAddingContact(true);
+    try {
+      const added = await addContact(newContactInput.trim());
+      setNewContactInput("");
+      toast.success(`Added ${added.name}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to add contact");
+    } finally {
+      setAddingContact(false);
+    }
   };
 
   const filtered = searched.filter((c) => {
@@ -64,8 +84,54 @@ export default function ContactsPage() {
     return true;
   });
 
+  const renderContactRow = (contact: ContactView) => (
+    <div
+      key={contact.id}
+      onClick={() => setSelectedContact(contact)}
+      className="flex items-center gap-4 h-20 px-4 border border-border rounded-pill bg-sidebar cursor-pointer hover:brightness-110 transition-all duration-150"
+    >
+      <div
+        className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
+        style={{ backgroundColor: contact.color }}
+      >
+        <span className="text-white text-[11px] font-semibold">{contact.initials}</span>
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="text-[15px] font-semibold text-text-near-white">{contact.name}</span>
+          <span className="text-[11px] text-brand-light">{contact.handle}</span>
+        </div>
+        <p className="text-[10px] text-text-tertiary mt-0.5">{contact.npub}</p>
+        <p className="text-[10px] text-text-tertiary">{contact.bio}</p>
+      </div>
+      <StatusChip status={contact.status} />
+      <span className="text-[10px] text-text-tertiary flex-shrink-0 w-16 text-right">{contact.timestamp}</span>
+      <div onClick={(e) => e.stopPropagation()}>
+        <MenuRoot>
+          <MenuTrigger
+            className="text-text-secondary text-[16px] font-semibold cursor-pointer hover:text-text-near-white px-1"
+            aria-label={`Actions for ${contact.name}`}
+          >
+            ⋮
+          </MenuTrigger>
+          <MenuPopup>
+            <MenuItem onClick={() => { void updateStatus(contact, contact.status === "Muted" ? "Following" : "Muted"); }}>
+              {contact.status === "Muted" ? "Unmute" : "Mute"}
+            </MenuItem>
+            <MenuItem onClick={() => { void updateStatus(contact, contact.status === "Blocked" ? "Following" : "Blocked"); }} className="text-danger">
+              {contact.status === "Blocked" ? "Unblock" : "Block"}
+            </MenuItem>
+            <MenuItem onClick={() => { void navigator.clipboard?.writeText(contact.npub); toast.success("Copied npub"); }}>
+              Copy npub
+            </MenuItem>
+          </MenuPopup>
+        </MenuRoot>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="flex-1 grid grid-cols-[248px_1fr] divide-x divide-border">
+    <div className="flex-1 grid grid-cols-[200px_1fr] lg:grid-cols-[248px_1fr] divide-x divide-border">
       {/* Sidebar */}
       <div className="bg-sidebar pl-6 pr-4 pt-4 pb-4">
         <div className="mb-5">
@@ -108,52 +174,48 @@ export default function ContactsPage() {
               ))}
             </div>
 
-            {/* Search */}
-            <div className="flex items-center gap-2 h-[42px] px-3 bg-sidebar border border-border rounded-pill max-w-md mb-4">
-              <span className="text-text-tertiary text-[15px]">⌕</span>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search contacts…"
-                className="flex-1 bg-transparent border-none outline-none text-[13px] text-text-primary placeholder-text-placeholder"
-              />
+            {/* Search & Add Contact */}
+            <div className="flex flex-wrap items-center gap-3 mb-4">
+              <div className="flex items-center gap-2 h-[42px] px-3 bg-sidebar border border-border rounded-pill flex-1 min-w-[220px] max-w-md">
+                <span className="text-text-tertiary text-[15px]">⌕</span>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search contacts…"
+                  className="flex-1 bg-transparent border-none outline-none text-[13px] text-text-primary placeholder-text-placeholder"
+                />
+              </div>
+              <div className="flex items-center gap-2 flex-1 min-w-[260px] max-w-md">
+                <input
+                  type="text"
+                  value={newContactInput}
+                  onChange={(e) => setNewContactInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") void handleAddContact(); }}
+                  placeholder="Add npub, hex pubkey, or user@domain"
+                  className="flex-1 h-[42px] px-3 bg-sidebar border border-border rounded-pill text-[12px] text-text-primary placeholder-text-placeholder outline-none"
+                />
+                <button
+                  onClick={() => void handleAddContact()}
+                  disabled={!newContactInput.trim() || addingContact}
+                  className="h-[42px] px-4 rounded-pill bg-brand text-white text-[12px] font-semibold cursor-pointer hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                >
+                  {addingContact ? "Adding…" : "Add contact"}
+                </button>
+              </div>
             </div>
 
             {/* Contact list */}
-            <div className="space-y-1">
-              {filtered.map((contact) => (
-                <div
-                  key={contact.id}
-                  onClick={() => setSelectedContact(contact)}
-                  className="flex items-center gap-4 h-20 px-4 border border-border rounded-pill bg-sidebar cursor-pointer hover:brightness-110 transition-all duration-150"
-                >
-                  <div
-                    className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
-                    style={{ backgroundColor: contact.color }}
-                  >
-                    <span className="text-white text-[11px] font-semibold">{contact.initials}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[15px] font-semibold text-text-near-white">{contact.name}</span>
-                      <span className="text-[11px] text-brand-light">{contact.handle}</span>
-                    </div>
-                    <p className="text-[10px] text-text-tertiary mt-0.5">{contact.npub}</p>
-                    <p className="text-[10px] text-text-tertiary">{contact.bio}</p>
-                  </div>
-                  <StatusChip status={contact.status} />
-                  <span className="text-[10px] text-text-tertiary flex-shrink-0 w-16 text-right">{contact.timestamp}</span>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); void updateStatus(contact, contact.status === "Muted" ? "Following" : "Muted"); }}
-                    className="text-text-secondary text-[16px] font-semibold cursor-pointer hover:text-text-near-white"
-                    aria-label={`Toggle mute ${contact.name}`}
-                  >
-                    ⋮
-                  </button>
-                </div>
-              ))}
-            </div>
+            {filtered.length === 0 ? (
+              <EmptyState
+                title={searchQuery.trim() ? "No matching contacts" : "No contacts yet"}
+                description={searchQuery.trim() ? "Try a different name, handle, or npub." : "Contacts you follow or message will appear here."}
+              />
+            ) : (
+              <div className="space-y-1">
+                {filtered.map(renderContactRow)}
+              </div>
+            )}
           </div>
         )}
 
@@ -221,39 +283,27 @@ export default function ContactsPage() {
                   {activeTab === "Blocked" && "Blocked identities."}
                 </p>
 
-                <div className="space-y-1">
-                  {filtered.map((contact) => (
-                    <div
-                      key={contact.id}
-                      onClick={() => setSelectedContact(contact)}
-                      className="flex items-center gap-4 h-20 px-4 border border-border rounded-pill bg-sidebar cursor-pointer hover:brightness-110 transition-all duration-150"
-                    >
-                      <div
-                        className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
-                        style={{ backgroundColor: contact.color }}
-                      >
-                        <span className="text-white text-[11px] font-semibold">{contact.initials}</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[15px] font-semibold text-text-near-white">{contact.name}</span>
-                          <span className="text-[11px] text-brand-light">{contact.handle}</span>
-                        </div>
-                        <p className="text-[10px] text-text-tertiary mt-0.5">{contact.npub}</p>
-                        <p className="text-[10px] text-text-tertiary">{contact.bio}</p>
-                      </div>
-                      <StatusChip status={contact.status} />
-                      <span className="text-[10px] text-text-tertiary flex-shrink-0 w-16 text-right">{contact.timestamp}</span>
-                      <button
-                        onClick={(e) => { e.stopPropagation(); void updateStatus(contact, contact.status === "Muted" ? "Following" : "Muted"); }}
-                        className="text-text-secondary text-[16px] font-semibold cursor-pointer hover:text-text-near-white"
-                        aria-label={`Toggle mute ${contact.name}`}
-                      >
-                        ⋮
-                      </button>
-                    </div>
-                  ))}
+                <div className="flex items-center gap-2 h-[42px] px-3 bg-sidebar border border-border rounded-pill max-w-md mb-4">
+                  <span className="text-text-tertiary text-[15px]">⌕</span>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search contacts…"
+                    className="flex-1 bg-transparent border-none outline-none text-[13px] text-text-primary placeholder-text-placeholder"
+                  />
                 </div>
+
+                {filtered.length === 0 ? (
+                  <EmptyState
+                    title={searchQuery.trim() ? "No matching contacts" : `No ${activeTab.toLowerCase()} contacts`}
+                    description={searchQuery.trim() ? "Try a different search query." : undefined}
+                  />
+                ) : (
+                  <div className="space-y-1">
+                    {filtered.map(renderContactRow)}
+                  </div>
+                )}
               </>
             )}
           </div>

@@ -83,8 +83,8 @@ export default function CalendarAgendaPage() {
                 return (
                   <Link
                     key={event.id}
-                    href={`/calendar/events/${event.id}`}
-                    className="flex min-h-[94px] items-stretch overflow-hidden rounded-[14px] border border-border bg-[#10151D] no-underline shadow-[0_10px_20px_rgba(0,0,0,0.12)] transition-colors hover:bg-[#121924]"
+                    href={`/calendar?event=${event.id}`}
+                    className="flex min-h-[94px] items-stretch overflow-hidden rounded-[14px] border border-border bg-sidebar no-underline shadow-[0_10px_20px_rgba(0,0,0,0.12)] transition-colors hover:bg-pill-subtle"
                   >
                     <div className="w-2 shrink-0" style={{ backgroundColor: calendar?.color ?? "var(--color-brand)" }} />
                     <div className="flex flex-1 items-center px-6 py-5">

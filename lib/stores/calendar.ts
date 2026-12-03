@@ -81,6 +81,15 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
       let mergedEvents = events;
       const mergedCalendarIds = await loadEventCalendarIds();
 
+      set({
+        calendars,
+        events: mergedEvents,
+        eventCalendarIds: mergedCalendarIds,
+        sync: recomputeSync(calendars, mergedEvents),
+        loading: false,
+        selectedEventId: get().selectedEventId ?? mergedEvents[0]?.id ?? null,
+      });
+
       if (identity?.pubkey) {
         const pool = useRelaysStore.getState().pool;
         if (pool) {
@@ -88,7 +97,7 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
           const relayResults = await syncCalendarFromRelays(pool, identity.pubkey, existingIds).catch(() => []);
           if (relayResults.length > 0) {
             const relayEvents = relayResults.map((r) => r.event);
-            await putNodes(relayEvents.map((r: any) => ({ type: 'calendar_event', id: r.event.id, data: r.event as any })));
+            await putNodes(relayEvents.map((ev: any) => ({ type: 'calendar_event', id: ev.id, data: ev as any })));
             for (const r of relayResults) {
               await addEdge(r.event.id, EDGE.BELONGS_TO, r.calendarId);
               if (r.event.guests) {
@@ -99,18 +108,17 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
               mergedCalendarIds[r.event.id] = r.calendarId;
             }
             mergedEvents = [...events, ...relayEvents].sort((a, b) => a.startAt - b.startAt);
+            set({
+              calendars,
+              events: mergedEvents,
+              eventCalendarIds: { ...mergedCalendarIds },
+              sync: recomputeSync(calendars, mergedEvents),
+              loading: false,
+              selectedEventId: get().selectedEventId ?? mergedEvents[0]?.id ?? null,
+            });
           }
         }
       }
-
-      set({
-        calendars,
-        events: mergedEvents,
-        eventCalendarIds: mergedCalendarIds,
-        sync: recomputeSync(calendars, mergedEvents),
-        loading: false,
-        selectedEventId: get().selectedEventId ?? mergedEvents[0]?.id ?? null,
-      });
     } catch (err) {
       console.error("Failed to load calendar data:", err);
       set({ loading: false, error: "Failed to load calendar data" });
@@ -196,7 +204,10 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
       const identity = useIdentityStore.getState().identity;
       const pool = useRelaysStore.getState().pool;
       if (identity && pool) {
-        publishCalendarEvent(created, calendarId, identity, pool).catch(() => {});
+        publishCalendarEvent(created, calendarId, identity, pool).catch((err) => {
+          console.warn("Failed to publish calendar event:", err);
+          set({ error: "Saved locally; relay publish failed" });
+        });
       }
       return created;
     } catch (err) {
@@ -218,7 +229,12 @@ export const useCalendarStore = create<CalendarState>((set, get) => ({
       const pool = useRelaysStore.getState().pool;
       if (identity && pool) {
         const calendarId = get().eventCalendarIds[eventId];
-        if (calendarId) publishCalendarEvent(updated, calendarId, identity, pool).catch(() => {});
+        if (calendarId) {
+          publishCalendarEvent(updated, calendarId, identity, pool).catch((err) => {
+            console.warn("Failed to publish calendar event update:", err);
+            set({ error: "Saved locally; relay publish failed" });
+          });
+        }
       }
     } catch (err) {
       console.error("Failed to update event:", err);

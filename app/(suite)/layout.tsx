@@ -8,7 +8,7 @@ import PasskeyReauthModal from "@/components/login/PasskeyReauthModal";
 export default function SuiteLayout({ children }: { children: React.ReactNode }) {
   const needsPasskeyReauth = useIdentityStore((s) => s.needsPasskeyReauth);
   return (
-    <div className="flex h-dvh">
+    <div className="flex h-dvh w-full overflow-hidden">
       <IconDock />
       {children}
       <Toaster />

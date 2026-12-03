@@ -234,11 +234,17 @@ export default function DriveWorkspace({ screen }: { screen: DriveScreen }) {
   }, [hasMore, loadMore]);
 
   const selectedFolder = useMemo(() => folders.find((f) => f.id === selectedFolderId) ?? null, [folders, selectedFolderId]);
-  const totalBytes = useMemo(() => files.reduce((sum, f) => sum + f.sizeBytes, 0), [files]);
+  const totalBytes = useMemo(
+    () => files.reduce((sum, f) => sum + (Number.isFinite(f.sizeBytes) ? f.sizeBytes : 0), 0),
+    [files],
+  );
   const totalEncrypted = useMemo(() => files.filter((f) => f.encrypted).length, [files]);
   const totalOffline = useMemo(() => files.filter((f) => f.offlineAvailable).length, [files]);
   const storageLimit = 30 * 1024 * 1024 * 1024;
-  const storagePercent = useMemo(() => Math.min(100, Math.round((totalBytes / storageLimit) * 100)), [totalBytes]);
+  const storagePercent = useMemo(
+    () => (Number.isFinite(totalBytes) && storageLimit > 0 ? Math.min(100, Math.round((totalBytes / storageLimit) * 100)) : 0),
+    [totalBytes],
+  );
   const paginatedFiles = useMemo(() => getPaginatedFiles(undefined, screen), [files, folders, selectedFolderId, query, filter, sort, screen]);
   const visibleFiles = useMemo(() => getVisibleDriveFiles(undefined, screen), [files, folders, selectedFolderId, screen, query, filter, sort]);
   const selectedFile = useMemo(() => visibleFiles.find((file) => file.id === selectedFileId) ?? visibleFiles[0] ?? null, [visibleFiles, selectedFileId]);
@@ -295,17 +301,26 @@ export default function DriveWorkspace({ screen }: { screen: DriveScreen }) {
   }, [toggleFolderTrash]);
 
   const handleDownload = useCallback(async (file: DriveFile) => {
-    if (!file.encryptedBlob || !file.encryption || !identity?.nsec) {
-      void toggleOffline(file.id);
+    if (file.encryptedBlob && file.encryption && identity?.nsec) {
+      const plaintext = await decryptDriveBlob({ ciphertext: file.encryptedBlob, metadata: file.encryption }, identity);
+      const url = URL.createObjectURL(plaintext);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       return;
     }
-    const plaintext = await decryptDriveBlob({ ciphertext: file.encryptedBlob, metadata: file.encryption }, identity);
-    const url = URL.createObjectURL(plaintext);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (file.blobUrl) {
+      const a = document.createElement("a");
+      a.href = file.blobUrl;
+      a.download = file.name;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.click();
+      return;
+    }
+    void toggleOffline(file.id);
   }, [identity, toggleOffline]);
 
   const handleShare = useCallback((file: DriveFile) => setShareFile(file), []);
@@ -541,7 +556,38 @@ export default function DriveWorkspace({ screen }: { screen: DriveScreen }) {
           {error}
         </div>
       )}
-      <div className="grid min-h-0 flex-1 grid-cols-[248px_minmax(0,1fr)_352px] divide-x divide-border">
+      {loading && files.length === 0 ? (
+        <div className="grid min-h-0 flex-1 grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[220px_minmax(0,1fr)_300px] xl:grid-cols-[248px_minmax(0,1fr)_352px] divide-x divide-border">
+          <div className="animate-pulse bg-sidebar px-6 pt-[25px]">
+            <div className="mb-4 h-[22px] w-16 rounded bg-pill-subtle" />
+            <div className="mb-6 h-[11px] w-40 rounded bg-pill-subtle" />
+            <div className="mb-4 h-12 w-[200px] rounded-pill bg-pill-subtle" />
+            <div className="space-y-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="h-[24px] w-full rounded-[10px] bg-pill-subtle" />
+              ))}
+            </div>
+          </div>
+          <div className="animate-pulse bg-canvas px-6 pt-[22px]">
+            <div className="mb-4 h-[28px] w-32 rounded bg-pill-subtle" />
+            <div className="mb-6 h-[42px] w-full rounded-pill bg-pill-subtle" />
+            <div className="space-y-3">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-[52px] w-full rounded-[10px] bg-pill-subtle" />
+              ))}
+            </div>
+          </div>
+          <div className="animate-pulse bg-dock px-6 pt-[22px]">
+            <div className="mb-4 h-[20px] w-20 rounded bg-pill-subtle" />
+            <div className="mb-4 h-[174px] w-full rounded-[12px] bg-pill-subtle" />
+            <div className="space-y-3">
+              <div className="h-[14px] w-3/4 rounded bg-pill-subtle" />
+              <div className="h-[11px] w-1/2 rounded bg-pill-subtle" />
+            </div>
+          </div>
+        </div>
+      ) : (
+      <div className="grid min-h-0 flex-1 grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[220px_minmax(0,1fr)_300px] xl:grid-cols-[248px_minmax(0,1fr)_352px] divide-x divide-border">
         <DriveSidebar
           screen={screen}
           storagePercent={storagePercent}
@@ -718,24 +764,26 @@ export default function DriveWorkspace({ screen }: { screen: DriveScreen }) {
         </main>
 
         {selectedFile ? (
-          <DrivePreview
-            file={selectedFile}
-            screen={screen}
-            identity={identity}
-            openMenuFileId={openMenuFileId}
-            onToggleMenu={setOpenMenuFileId}
-            onDownload={handleDownload}
-            onShare={handleShare}
-            onStar={handleStar}
-            onTrash={handleTrash}
-            onRename={handleRename}
-            onOpenFile={handleOpenFile}
-            onSetShareFile={setShareFile}
-            onToggleOffline={toggleOffline}
-            onDeletePermanently={handleDeletePermanently}
-          />
+          <div className="hidden lg:flex min-h-0 min-w-0 flex-col">
+            <DrivePreview
+              file={selectedFile}
+              screen={screen}
+              identity={identity}
+              openMenuFileId={openMenuFileId}
+              onToggleMenu={setOpenMenuFileId}
+              onDownload={handleDownload}
+              onShare={handleShare}
+              onStar={handleStar}
+              onTrash={handleTrash}
+              onRename={handleRename}
+              onOpenFile={handleOpenFile}
+              onSetShareFile={setShareFile}
+              onToggleOffline={toggleOffline}
+              onDeletePermanently={handleDeletePermanently}
+            />
+          </div>
         ) : (
-          <aside className="flex min-h-0 flex-col overflow-y-auto bg-dock px-6 pt-[22px] pb-5">
+          <aside className="hidden lg:flex min-h-0 flex-col overflow-y-auto bg-dock px-6 pt-[22px] pb-5">
             <div className="flex items-center justify-between">
               <h3 className="text-[18px] font-semibold text-text-near-white">Preview</h3>
             </div>
@@ -745,36 +793,6 @@ export default function DriveWorkspace({ screen }: { screen: DriveScreen }) {
           </aside>
         )}
       </div>
-      {loading && files.length === 0 && (
-        <div className="grid min-h-0 flex-1 grid-cols-[248px_minmax(0,1fr)_352px] divide-x divide-border">
-          <div className="animate-pulse bg-sidebar px-6 pt-[25px]">
-            <div className="mb-4 h-[22px] w-16 rounded bg-pill-subtle" />
-            <div className="mb-6 h-[11px] w-40 rounded bg-pill-subtle" />
-            <div className="mb-4 h-12 w-[200px] rounded-pill bg-pill-subtle" />
-            <div className="space-y-3">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="h-[24px] w-full rounded-[10px] bg-pill-subtle" />
-              ))}
-            </div>
-          </div>
-          <div className="animate-pulse bg-canvas px-6 pt-[22px]">
-            <div className="mb-4 h-[28px] w-32 rounded bg-pill-subtle" />
-            <div className="mb-6 h-[42px] w-full rounded-pill bg-pill-subtle" />
-            <div className="space-y-3">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="h-[52px] w-full rounded-[10px] bg-pill-subtle" />
-              ))}
-            </div>
-          </div>
-          <div className="animate-pulse bg-dock px-6 pt-[22px]">
-            <div className="mb-4 h-[20px] w-20 rounded bg-pill-subtle" />
-            <div className="mb-4 h-[174px] w-full rounded-[12px] bg-pill-subtle" />
-            <div className="space-y-3">
-              <div className="h-[14px] w-3/4 rounded bg-pill-subtle" />
-              <div className="h-[11px] w-1/2 rounded bg-pill-subtle" />
-            </div>
-          </div>
-        </div>
       )}
       {shareFile && (
         <ShareDialog file={shareFile} onClose={() => setShareFile(null)}

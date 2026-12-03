@@ -2,19 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useIdentityStore } from "@/lib/stores/identity";
+import { isTauri, createTauriKeyStore } from "@/lib/tauri";
+import { useSettingsStore } from "@/lib/stores/settings";
 import { createKeyStore } from "@post/nostr-core";
 import LoginLayout from "@/components/LoginLayout";
+
+const START_APP_ROUTES: Record<string, string> = {
+  post: "/mail/inbox",
+  drive: "/drive",
+  calendar: "/calendar",
+  contacts: "/contacts",
+};
 
 export default function Home() {
   const router = useRouter();
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    const keyStore = createKeyStore();
+    const keyStore = isTauri() ? createTauriKeyStore() : createKeyStore();
     keyStore.load().then((existing) => {
       if (existing) {
-        router.replace("/mail/inbox");
+        const startApp = useSettingsStore.getState().getValue("default-start-app", "post");
+        router.replace(START_APP_ROUTES[startApp] ?? "/mail/inbox");
       } else {
         setChecking(false);
       }

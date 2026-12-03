@@ -24,8 +24,8 @@ const { MockSimplePool, mockEnsureRelay, mockDestroy, mockSubscribeMany, mockPub
 vi.mock("nostr-tools/pool", () => ({ SimplePool: MockSimplePool }));
 
 describe("DEFAULT_RELAYS", () => {
-  it("contains 5 relay configs", () => {
-    expect(DEFAULT_RELAYS).toHaveLength(5);
+  it("contains 6 relay configs", () => {
+    expect(DEFAULT_RELAYS).toHaveLength(6);
   });
 
   it("each config has url, read, write", () => {
@@ -61,7 +61,7 @@ describe("createRelayPool", () => {
     mockEnsureRelay.mockResolvedValue(undefined);
     const pool = createRelayPool(DEFAULT_RELAYS);
     await pool.connectAll();
-    expect(mockEnsureRelay).toHaveBeenCalledTimes(5);
+    expect(mockEnsureRelay).toHaveBeenCalledTimes(6);
   });
 
   it("getStatus returns status for all relays after connect", async () => {
@@ -69,7 +69,7 @@ describe("createRelayPool", () => {
     const pool = createRelayPool(DEFAULT_RELAYS);
     await pool.connectAll();
     const statuses = pool.getStatus();
-    expect(statuses).toHaveLength(5);
+    expect(statuses).toHaveLength(6);
     for (const s of statuses) {
       expect(s).toHaveProperty("url");
       expect(s).toHaveProperty("connected");
@@ -121,6 +121,6 @@ describe("createRelayPool", () => {
 
     const pool = createRelayPool(DEFAULT_RELAYS);
     await pool.connectAll();
-    expect(pool.getHealthPercent()).toBe(60);
+    expect(pool.getHealthPercent()).toBe(67);
   });
 });

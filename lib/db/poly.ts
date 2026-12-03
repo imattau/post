@@ -3,6 +3,8 @@ import {
 } from "@0xx0lostcause0xx0/polypack";
 import type { DataTransform } from "@0xx0lostcause0xx0/polypack";
 import { BinaryStoreAdapter } from "@0xx0lostcause0xx0/polypack/persistence/opfs";
+import { MemoryAdapter } from "@0xx0lostcause0xx0/polypack/persistence";
+import { IndexedDbAdapter } from "@/lib/db/indexeddb-adapter";
 import { semanticEmbedding } from "@/lib/embeddings";
 
 export const EDGE = defineEdges({
@@ -89,7 +91,20 @@ const dataTransform: DataTransform = {
   },
 };
 
-const adapter = new BinaryStoreAdapter({ storeDir: "PostDB-Poly" });
+const hasNodeFs = typeof process !== "undefined" && Boolean(process.versions?.node);
+const hasOpfs =
+  typeof navigator !== "undefined" &&
+  typeof navigator.storage !== "undefined" &&
+  typeof navigator.storage.getDirectory === "function";
+
+const hasIndexedDb = typeof indexedDB !== "undefined";
+
+const adapter =
+  hasNodeFs || hasOpfs
+    ? new BinaryStoreAdapter({ storeDir: "PostDB-Poly" })
+    : hasIndexedDb
+      ? new IndexedDbAdapter("PostDB-Poly")
+      : new MemoryAdapter();
 
 export const graph = new PolyGraph(adapter, 1_000_000, semanticEmbedding, dataTransform);
 
@@ -195,13 +210,14 @@ export async function getNodes<T>(type: string): Promise<T[]> {
   await graph.warm();
   await graph.flush();
   const nodes = await graph.getNodesByType(type);
-  return nodes as T[];
+  return nodes.map((n: any) => (n && typeof n === "object" && "data" in n ? n.data : n)) as T[];
 }
 
 export async function getNodesOrdered<T>(type: string, field: string, desc = true): Promise<T[]> {
   await graph.warm();
   await graph.flush();
-  return graph.getNodesByTypeOrdered<T>(type, field, desc ? "desc" : "asc");
+  const nodes = await graph.getNodesByTypeOrdered<any>(type, field, desc ? "desc" : "asc");
+  return nodes.map((n: any) => (n && typeof n === "object" && "data" in n ? n.data : n)) as T[];
 }
 
 export async function countNodes(type: string): Promise<number> {

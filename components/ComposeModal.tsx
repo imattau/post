@@ -9,7 +9,7 @@ import { createKeyStore } from "@post/nostr-core";
 import { useComposeStore } from "@/lib/stores/compose";
 import { useBlossomStore } from "@/lib/stores/blossom";
 import { useRelaysStore } from "@/lib/stores/relays";
-import { X, ChevronDown, LoaderCircle, AtSign, Ellipsis } from "lucide-react";
+import { X, ChevronDown, LoaderCircle } from "lucide-react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import { Command } from "cmdk";
@@ -102,13 +102,13 @@ export default function ComposeModal({ onClose }: { onClose: () => void }) {
   }, { enableOnFormTags: true }, [status, send]);
 
   const handleClose = useCallback(() => {
-    if (to.length > 0 || !!subject || !!body) {
+    if (to.length > 0 || cc.length > 0 || bcc.length > 0 || !!subject || !!body || uploads.length > 0) {
       setShowDiscardConfirm(true);
     } else {
       close();
       onClose();
     }
-  }, [close, onClose, to, subject, body]);
+  }, [close, onClose, to, cc, bcc, subject, body, uploads.length]);
 
   const handleDiscard = useCallback(() => {
     discard();
@@ -117,12 +117,12 @@ export default function ComposeModal({ onClose }: { onClose: () => void }) {
   }, [discard, onClose]);
 
   const requestDiscardAction = useCallback(() => {
-    if (to.length > 0 || !!subject || !!body) {
+    if (to.length > 0 || cc.length > 0 || bcc.length > 0 || !!subject || !!body || uploads.length > 0) {
       setShowDiscardConfirm(true);
     } else {
       handleDiscard();
     }
-  }, [to, subject, body, handleDiscard]);
+  }, [to, cc, bcc, subject, body, uploads.length, handleDiscard]);
 
   const parseRecipient = useCallback((value: string) => parseRecipientEntry(value), []);
 
@@ -230,7 +230,11 @@ export default function ComposeModal({ onClose }: { onClose: () => void }) {
 
     const keyStore = createKeyStore();
     const identity = await keyStore.load();
-    if (!identity?.nsec) return;
+    if (!identity?.nsec) {
+      toast.error("Attachment upload requires a local nsec key");
+      setShowUploadOverlay(false);
+      return;
+    }
 
     const nsecDecoded = decode(identity.nsec);
     if (nsecDecoded.type !== "nsec") return;
@@ -319,13 +323,21 @@ export default function ComposeModal({ onClose }: { onClose: () => void }) {
   }, [body]);
 
   const handleSchedule = useCallback(async () => {
-    if (!scheduleDate || !scheduleTime) return;
-    const at = new Date(`${scheduleDate}T${scheduleTime}`).getTime();
-    if (at > Date.now()) {
-      await scheduleSend(at);
-      setShowSchedule(false);
+    if (!scheduleDate || !scheduleTime) {
+      toast.error("Select both a date and time");
+      return;
     }
-  }, [scheduleDate, scheduleTime, scheduleSend]);
+    const at = new Date(`${scheduleDate}T${scheduleTime}`).getTime();
+    if (!Number.isFinite(at) || at <= Date.now()) {
+      toast.error("Scheduled time must be in the future");
+      return;
+    }
+    await scheduleSend(at);
+    setShowSchedule(false);
+    toast.success("Message scheduled");
+    close();
+    onClose();
+  }, [scheduleDate, scheduleTime, scheduleSend, close, onClose]);
 
   const handleRemoveUpload = useCallback((id: string, fileName: string) => {
     setUploads((prev) => prev.filter((x) => x.id !== id));
@@ -539,10 +551,7 @@ export default function ComposeModal({ onClose }: { onClose: () => void }) {
             )}
 
             {/* Format toolbar */}
-            <FormatToolbar onFormat={applyFormat} onAttach={() => fileInputRef.current?.click()} showMarkdownLabel>
-              <button disabled className="w-7 h-7 flex items-center justify-center text-text-tertiary rounded cursor-not-allowed opacity-50"><AtSign size={13} /></button>
-              <button disabled className="w-7 h-7 flex items-center justify-center text-text-tertiary rounded cursor-not-allowed opacity-50"><Ellipsis size={13} /></button>
-            </FormatToolbar>
+            <FormatToolbar onFormat={applyFormat} onAttach={() => fileInputRef.current?.click()} showMarkdownLabel />
 
             {/* Schedule send popover */}
             {showSchedule && (

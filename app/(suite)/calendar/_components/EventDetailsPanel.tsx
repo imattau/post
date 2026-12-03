@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
 import { formatLongDate, formatTimeRange } from "@/lib/calendar";
 import { useIdentityStore } from "@/lib/stores/identity";
+import { useComposeStore } from "@/lib/stores/compose";
 import type { CalendarEvent, CalendarCalendar } from "@/lib/types";
 import GuestsRow from "./GuestsRow";
 
@@ -49,6 +51,7 @@ export default function EventDetailsPanel({
   onDecline,
   onDelete,
 }: EventDetailsPanelProps) {
+  const router = useRouter();
   const identity = useIdentityStore((s) => s.identity);
   const guests = event.guests ?? [];
 
@@ -61,7 +64,7 @@ export default function EventDetailsPanel({
 
   return (
     <div className="space-y-5">
-      <Card className="border-brand/70 bg-[#221832] shadow-[0_10px_24px_rgba(0,0,0,0.18)]">
+      <Card className="border-brand/70 bg-surface-active/60 shadow-[0_10px_24px_rgba(0,0,0,0.18)]">
         <CardContent className="px-4 py-4">
           <h3 className="text-[17px] font-semibold text-text-near-white">{event.title}</h3>
           <p className="mt-1 text-[12px] text-text-secondary">
@@ -82,7 +85,22 @@ export default function EventDetailsPanel({
         <section>
           <p className="text-[12px] font-semibold text-text-near-white">Video meeting</p>
           <p className="mt-1 text-[11px] text-text-secondary">{event.meetingLabel}</p>
-          <Button size="lg" className="mt-3 w-full" onClick={() => toast.info("Meeting link not available")}>
+          <Button
+            size="lg"
+            className="mt-3 w-full"
+            onClick={() => {
+              const target = event.location || event.meetingLabel || "";
+              const match = target.match(/https?:\/\/\S+/);
+              if (match) {
+                window.open(match[0], "_blank", "noopener,noreferrer");
+              } else if (target) {
+                void navigator.clipboard?.writeText(target);
+                toast.success("Meeting info copied");
+              } else {
+                toast.info("Meeting link not available");
+              }
+            }}
+          >
             Join meeting
           </Button>
         </section>
@@ -142,7 +160,17 @@ export default function EventDetailsPanel({
             Edit event
           </Button>
         </Link>
-        <Button variant="outline" size="lg" onClick={() => toast.info("Messaging guests coming soon")}>
+        <Button
+          variant="outline"
+          size="lg"
+          onClick={() => {
+            useComposeStore.getState().open({
+              subject: `Re: ${event.title}`,
+              body: `Regarding "${event.title}" (${formatLongDate(new Date(event.startAt))})`,
+            });
+            router.push("/mail/inbox?compose=true");
+          }}
+        >
           Message guests
         </Button>
       </div>

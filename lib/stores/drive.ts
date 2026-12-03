@@ -187,7 +187,14 @@ export const useDriveStore = create<DriveState>()(immer((set, get) => ({
         if (!matchesFilter(file, filter)) return false;
         if (selectedFolderId && graph.getEdgeTargets(file.id, EDGE.IN_FOLDER)[0] !== selectedFolderId) return false;
         if (!query) return true;
-        const haystack = [file.name, file.preview, file.modifiedLabel, file.ownerName, file.tags.join(" "), graph.getEdgeTargets(file.id, EDGE.SHARED_WITH).join(" ")].join(" ").toLowerCase();
+        const haystack = [
+          file.name,
+          file.preview,
+          file.modifiedLabel,
+          file.ownerName,
+          (file.tags ?? []).join(" "),
+          (graph.getEdgeTargets(file.id, EDGE.SHARED_WITH) ?? []).join(" "),
+        ].join(" ").toLowerCase();
         return haystack.includes(query.trim().toLowerCase());
       }),
       sort
@@ -583,8 +590,8 @@ export function getVisibleDriveFiles(state = useDriveStore.getState(), screen: D
         file.preview,
         file.modifiedLabel,
         file.ownerName,
-        file.tags.join(" "),
-        graph.getEdgeTargets(file.id, EDGE.SHARED_WITH).join(" "),
+        (file.tags ?? []).join(" "),
+        (graph.getEdgeTargets(file.id, EDGE.SHARED_WITH) ?? []).join(" "),
       ].join(" ").toLowerCase();
       return haystack.includes(query);
     }),

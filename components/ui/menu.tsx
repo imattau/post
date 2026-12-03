@@ -14,11 +14,12 @@ function MenuRoot(props: MenuPrimitive.Root.Props) {
   )
 }
 
-function MenuTrigger({ className, ...props }: MenuPrimitive.Trigger.Props) {
+function MenuTrigger({ className, render, nativeButton, ...props }: MenuPrimitive.Trigger.Props) {
   return (
     <MenuPrimitive.Trigger
       data-slot="menu-trigger"
-      nativeButton={false}
+      nativeButton={nativeButton ?? (render ? false : true)}
+      render={render}
       className={cn("cursor-pointer", className)}
       {...props}
     />

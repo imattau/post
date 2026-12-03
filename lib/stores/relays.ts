@@ -69,16 +69,22 @@ export const useRelaysStore = create<RelaysState>((set, get) => ({
   connect: async () => {
     const { relays } = get();
     const pool = createRelayPool(relays);
-    await pool.connectAll();
-    const statuses = pool.getStatus();
-    const statusMap: Record<string, RelayStatus> = {};
-    for (const s of statuses) statusMap[s.url] = s;
-    set({
-      pool,
-      statuses: statusMap,
-      healthPercent: pool.getHealthPercent(),
-      syncedAgo: pool.getSyncedAgo(),
-      connected: true,
+    const initialStatuses: Record<string, RelayStatus> = {};
+    for (const r of relays) {
+      initialStatuses[r.url] = { url: r.url, connected: false, latency: -1, lastEventAt: 0, error: null };
+    }
+    set({ pool, statuses: initialStatuses, connected: true });
+    void Promise.resolve(pool.connectAll()).then(() => {
+      if (get().pool !== pool) return;
+      const statuses = pool.getStatus();
+      const statusMap: Record<string, RelayStatus> = {};
+      for (const s of statuses) statusMap[s.url] = s;
+      set({
+        statuses: statusMap,
+        healthPercent: pool.getHealthPercent(),
+        syncedAgo: pool.getSyncedAgo(),
+        connected: true,
+      });
     });
   },
 

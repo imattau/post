@@ -58,7 +58,9 @@ export function createTauriKeyStore(): KeyStore {
         if (!raw) return null;
         cached = JSON.parse(raw) as Identity;
 
-        if (!cached.nsec) {
+        const lastMethod = (() => { try { return localStorage.getItem("nostr-last-method"); } catch { return null; } })();
+        const usesExternalSigner = lastMethod === "nip46" || lastMethod === "nip07" || lastMethod === "passkey";
+        if (!cached.nsec && !usesExternalSigner) {
           if (!nsecPromise) {
             nsecPromise = (async () => {
               try {
@@ -93,6 +95,10 @@ export function createTauriKeyStore(): KeyStore {
           const data = Array.from(new TextEncoder().encode(identity.nsec!));
           store.insert("nostr-nsec", data).then(() => stronghold.save());
         }).catch((e) => { console.error("Failed to save nsec to Stronghold:", e); });
+      } else {
+        getStrongholdStore().then(({ stronghold, store }) => {
+          store.remove("nostr-nsec").then(() => stronghold.save());
+        }).catch(() => {});
       }
     },
     clear(): void {
@@ -100,8 +106,8 @@ export function createTauriKeyStore(): KeyStore {
       try {
         localStorage.removeItem(SESSION_KEY);
       } catch (e) { console.error("Failed to remove identity from localStorage:", e); }
-      getStrongholdStore().then(({ store }) => {
-        store.remove("nostr-nsec");
+      getStrongholdStore().then(({ stronghold, store }) => {
+        store.remove("nostr-nsec").then(() => stronghold.save());
       }).catch((e) => { console.error("Failed to remove nsec from Stronghold:", e); });
     },
   };

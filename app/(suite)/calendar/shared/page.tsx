@@ -44,13 +44,13 @@ export default function CalendarSharedPage() {
             {monthLabel(activeMonth)}
           </div>
           <div className="flex rounded-pill border border-border bg-pill-subtle p-1">
-            <Link href="/calendar" className={`h-8 rounded-pill px-4 text-[12px] no-underline ${viewButtonClass(false)}`}>
+            <Link href="/calendar" className={`h-8 rounded-pill px-4 text-[12px] no-underline inline-flex items-center justify-center font-medium ${viewButtonClass(false)}`}>
               Month
             </Link>
-            <Link href="/calendar/week" className={`h-8 rounded-pill px-4 text-[12px] no-underline ${viewButtonClass(false)}`}>
+            <Link href="/calendar/week" className={`h-8 rounded-pill px-4 text-[12px] no-underline inline-flex items-center justify-center font-medium ${viewButtonClass(false)}`}>
               Week
             </Link>
-            <Link href="/calendar/agenda" className={`h-8 rounded-pill px-4 text-[12px] no-underline ${viewButtonClass(false)}`}>
+            <Link href="/calendar/agenda" className={`h-8 rounded-pill px-4 text-[12px] no-underline inline-flex items-center justify-center font-medium ${viewButtonClass(false)}`}>
               Agenda
             </Link>
           </div>
@@ -64,7 +64,7 @@ export default function CalendarSharedPage() {
       )}
       <div className="mt-5 grid gap-3 md:grid-cols-2">
         {sharedCalendars.map((calendar) => (
-          <div key={calendar.id} className="rounded-[14px] border border-border bg-[#10151D] p-5">
+          <div key={calendar.id} className="rounded-[14px] border border-border bg-sidebar p-5">
             <div className="flex items-center gap-3">
               <span className="h-3 w-3 rounded-full" style={{ backgroundColor: calendar.color }} />
               <div>
@@ -85,7 +85,10 @@ export default function CalendarSharedPage() {
               <button
                 type="button"
                 className="h-8 rounded-pill border border-border bg-pill-subtle px-4 text-[12px] font-medium text-text-secondary"
-                onClick={() => navigator.clipboard.writeText(`${window.location.origin}/calendar?calendar=${calendar.id}`)}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(`${window.location.origin}/calendar?calendar=${calendar.id}`);
+                  toast.success("Calendar link copied");
+                }}
               >
                 Copy link
               </button>

@@ -4,7 +4,13 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish .npk and Nostr release event to relays/Blossom"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -64,49 +70,17 @@ jobs:
           VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Create package root
+      - name: Create and verify .npk package
         env:
           VERSION: ${{ steps.release.outputs.version }}
-          PUBLISHER: ${{ vars.NOSTR_PUBLISHER }}
+          PUBLISHER: npub1g3vdg46zq7xpkmtdnta7l8u9684zd2p4e9wrp3xd7wv4xk7vq03svh653x
+          OUT_DIR: package-output
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          set -e
-          mkdir -p package-root/bin package-root/.npack \
-            package-root/share/applications \
-            package-root/share/icons/hicolor/128x128/apps \
-            package-root/share/metainfo \
-            package-output
-          install -m 0755 src-tauri/target/release/post package-root/bin/post
-          cp flatpak/app.nostr.post.desktop package-root/share/applications/
-          cp flatpak/app.nostr.post.png package-root/share/icons/hicolor/128x128/apps/
-          cp flatpak/app.nostr.post.metainfo.xml package-root/share/metainfo/
+          chmod +x scripts/build-npack.sh
+          bash scripts/build-npack.sh --skip-build
 
-          runtime_requires=$(npack inspect src-tauri/target/release/post \
-            | awk '/^needed: / { sub(/^needed: /, ""); print }' \
-            | jq -R -s 'split("\n") | map(select(length > 0))')
-
-          jq -n \
-            --arg publisher "$PUBLISHER" \
-            --arg name post \
-            --arg version "$VERSION" \
-            --arg artifact "post-${VERSION}-linux-x86_64.npk" \
-            --argjson runtime_requires "$runtime_requires" \
-            --arg repo "https://github.com/${GITHUB_REPOSITORY}" \
-            --arg commit "${GITHUB_SHA}" \
-            '{publisher:$publisher,name:$name,version:$version,artifact:$artifact,sha256:"",dependencies:[],conflicts:[],repo:$repo,commit:$commit,os:"linux",arch:"x86_64",format:"npk",runtime_requires:$runtime_requires,provides:[],post_install:[]}' \
-            > package-root/.npack/manifest.json
-
-          npack pack package-root --output "package-output/post-${VERSION}-linux-x86_64.npk"
-
-      - name: Create package manifest and hash
-        env:
-          VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          artifact="post-${VERSION}-linux-x86_64.npk"
-          npack manifest "package-output/$artifact" \
-            --output "package-output/post-${VERSION}.manifest.json"
-          sha256sum "package-output/$artifact" > package-output/SHA256SUMS
-
-      - name: Verify package output
+      - name: Verify package checksum
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -114,7 +88,6 @@ jobs:
           expected=$(cut -d ' ' -f 1 package-output/SHA256SUMS)
           actual=$(sha256sum "$artifact" | cut -d ' ' -f 1)
           test "$expected" = "$actual"
-          npack verify "package-output/post-${VERSION}.manifest.json"
 
       - name: Attest package provenance
         uses: actions/attest-build-provenance@v2
@@ -134,6 +107,12 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.release.outputs.version }}
         run: |
+          if ! gh release view "app-v${VERSION}" >/dev/null 2>&1; then
+            gh release create "app-v${VERSION}" \
+              --title "Post v${VERSION}" \
+              --prerelease \
+              --notes "Post v${VERSION} release"
+          fi
           gh release upload "app-v${VERSION}" \
             package-output/*.npk \
             package-output/*.manifest.json \
@@ -144,7 +123,7 @@ jobs:
     name: Publish to Nostr
     needs: package
     runs-on: ubuntu-22.04
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
     environment: release
     permissions:
       contents: read
@@ -172,8 +151,8 @@ jobs:
         run: |
           set -e
           test -n "$NOSTR_SECRET_KEY" || { echo "release environment must define NOSTR_SECRET_KEY" >&2; exit 1; }
-          test -n "$NOSTR_RELAYS" || { echo "repository must define NOSTR_RELAYS" >&2; exit 1; }
-          test -n "$NOSTR_BLOSSOM_SERVERS" || { echo "repository must define NOSTR_BLOSSOM_SERVERS" >&2; exit 1; }
+          NOSTR_RELAYS="${NOSTR_RELAYS:-$'wss://relay.damus.io\nwss://nos.lol\nwss://relay.primal.net'}"
+          NOSTR_BLOSSOM_SERVERS="${NOSTR_BLOSSOM_SERVERS:-$'https://blossom.primal.net\nhttps://cdn.satellite.earth\nhttps://blossom.ditto.pub'}"
 
           manifest=$(find package-output -maxdepth 1 -name '*.manifest.json' -print -quit)
           test -n "$manifest"

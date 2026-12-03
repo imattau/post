@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import Avatar from "./Avatar";
+import IdentityDialog from "./IdentityDialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@base-ui/react/progress";
 import { Folder, Clock, Star, Share2, CloudOff, Paperclip, Trash2, Plus, ChevronDown } from "lucide-react";
@@ -56,8 +58,9 @@ export default function DriveSidebar({
   onChooseFiles,
   identity,
 }: DriveSidebarProps) {
+  const [identityOpen, setIdentityOpen] = useState(false);
   return (
-    <aside className="flex min-h-0 flex-col overflow-y-auto bg-sidebar px-6 pt-[25px] pb-4">
+    <aside className="flex min-h-0 min-w-0 flex-col overflow-y-auto bg-sidebar px-4 lg:px-6 pt-[25px] pb-4">
       <div>
         <h1 className="text-[22px] font-semibold text-text-near-white">Drive</h1>
         <p className="mt-[5px] text-[11px] text-text-secondary">Files across your Nostr identity</p>
@@ -65,7 +68,7 @@ export default function DriveSidebar({
 
       <Button
         onClick={onChooseFiles}
-        className="mt-[24px] h-12 w-[200px] gap-[15px] rounded-pill pl-4 text-left text-[14px] font-semibold"
+        className="mt-[24px] h-12 w-full gap-[15px] rounded-pill pl-4 text-left text-[14px] font-semibold"
       >
         <Plus size={21} />
         New
@@ -79,7 +82,7 @@ export default function DriveSidebar({
             <Link
               key={item.label}
               href={item.href}
-              className={`-ml-2 flex h-[38px] w-[216px] items-center gap-3 rounded-[10px] pl-5 pr-3 text-left transition-all duration-150 ${
+              className={`flex h-[38px] w-full items-center gap-3 rounded-[10px] pl-4 pr-3 text-left transition-all duration-150 ${
                 isActive ? "bg-surface-active text-white" : "text-text-secondary hover:text-text-near-white"
               }`}
             >
@@ -92,13 +95,13 @@ export default function DriveSidebar({
 
       <div className="mt-[30px]">
         <p className="text-[10px] font-semibold tracking-wider text-text-tertiary">STORAGE</p>
-        <div className="mt-[14px] flex items-center justify-between">
-          <Progress.Root value={storagePercent} className="h-[8px] w-[192px] rounded-progress bg-pill-subtle">
+        <div className="mt-[14px] flex items-center gap-2 justify-between">
+          <Progress.Root value={Number.isFinite(storagePercent) ? storagePercent : 0} className="h-[8px] flex-1 rounded-progress bg-pill-subtle">
             <Progress.Track>
               <Progress.Indicator className="h-full rounded-progress bg-brand transition-all" />
             </Progress.Track>
           </Progress.Root>
-          <span className="text-[11px] text-text-tertiary">{storagePercent}%</span>
+          <span className="text-[11px] text-text-tertiary">{Number.isFinite(storagePercent) ? storagePercent : 0}%</span>
         </div>
         <div className="mt-[8px] flex items-center justify-between">
           <span className="text-[11px] text-text-secondary">{formatSize(totalBytes || 0)} of {formatSize(storageLimit)}</span>
@@ -117,7 +120,7 @@ export default function DriveSidebar({
           {editingBlossomUrl ? (
             <div className="flex items-center gap-2">
               <input
-                value={blossomUrlInput}
+                value={blossomUrlInput ?? ""}
                 onChange={(e) => onBlossomUrlInputChange(e.target.value)}
                 onKeyDown={onBlossomKeyDown}
                 placeholder="https://blossom.example.com"
@@ -149,11 +152,18 @@ export default function DriveSidebar({
       </div>
 
       <div className="mt-auto pt-4">
-        <Button variant="ghost" size="icon" className="relative h-9 w-9 rounded-full p-0">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setIdentityOpen(true)}
+          aria-label="Identity"
+          className="relative h-9 w-9 rounded-full p-0"
+        >
           <Avatar initials={identity?.profile?.displayName?.slice(0, 2).toUpperCase() ?? identity?.profile?.name?.slice(0, 2).toUpperCase() ?? identity?.pubkey?.slice(0, 2).toUpperCase() ?? "?"} size={36} />
           <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full border-[1.5px] border-dock bg-ok" />
         </Button>
       </div>
+      {identityOpen && <IdentityDialog onClose={() => setIdentityOpen(false)} />}
     </aside>
   );
 }

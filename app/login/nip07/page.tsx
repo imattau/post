@@ -38,7 +38,7 @@ export default function Nip07Page() {
         Use a NIP-07 extension installed in this browser.
       </p>
 
-      <div className="mt-[38px] w-[624px] h-[150px] rounded-[16px] bg-sidebar border border-border p-6">
+      <div className="mt-[38px] w-full max-w-[624px] min-h-[150px] rounded-[16px] bg-sidebar border border-border p-6">
         <div className="flex items-start gap-5">
           <div className="flex items-center justify-center w-[56px] h-[56px] rounded-[14px] bg-surface-active border border-brand shrink-0">
             <span className="font-bold text-[18px] text-brand-light">07</span>
@@ -65,7 +65,7 @@ export default function Nip07Page() {
       <button
         onClick={handleConnect}
         disabled={!detected || connecting}
-        className="mt-6 w-[624px] h-[50px] rounded-[13px] bg-brand text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-110 transition-all"
+        className="mt-6 w-full max-w-[624px] h-[50px] rounded-[13px] bg-brand text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-110 transition-all"
       >
         {connecting ? "Connecting..." : "Connect signer"}
       </button>

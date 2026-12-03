@@ -13,21 +13,24 @@ import ThreadView from "./ThreadView";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useProfilesStore } from "@/lib/stores/profiles";
 
-function senderName(pubkey: string, profiles: Record<string, Profile>): string {
+function senderName(pubkey: string | undefined, profiles: Record<string, Profile>): string {
+  if (!pubkey) return "Unknown";
   const profile = profiles[pubkey];
   if (profile?.name) return profile.name;
   if (profile?.displayName) return profile.displayName;
   return `${pubkey.slice(0, 12)}…`;
 }
 
-function senderInitials(pubkey: string, profiles: Record<string, Profile>): string {
+function senderInitials(pubkey: string | undefined, profiles: Record<string, Profile>): string {
+  if (!pubkey) return "?";
   const profile = profiles[pubkey];
   if (profile?.name) return profile.name.slice(0, 2).toUpperCase();
   if (profile?.displayName) return profile.displayName.slice(0, 2).toUpperCase();
   return pubkey.slice(0, 2).toUpperCase();
 }
 
-function formatNpub(pubkey: string): string {
+function formatNpub(pubkey: string | undefined): string {
+  if (!pubkey) return "";
   return `npub1${pubkey.slice(0, 8)}…${pubkey.slice(-4)}`;
 }
 

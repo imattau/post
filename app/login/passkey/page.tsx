@@ -55,7 +55,7 @@ export default function PasskeyPage() {
         Create or unlock a protected local Nostr identity.
       </p>
 
-      <div className="mt-[38px] w-[624px] h-[108px] rounded-[14px] bg-sidebar border border-border p-5">
+      <div className="mt-[38px] w-full max-w-[624px] min-h-[108px] rounded-[14px] bg-sidebar border border-border p-5">
         <div className="flex items-start gap-4">
           <div className="flex items-center justify-center w-[48px] h-[48px] rounded-[12px] bg-pill-subtle border border-ok shrink-0">
             <span className="font-bold text-[14px] text-ok">PK</span>
@@ -74,7 +74,7 @@ export default function PasskeyPage() {
       <button
         onClick={handleCreate}
         disabled={loading !== null}
-        className="mt-3 w-[624px] h-[72px] rounded-[14px] bg-surface-active border border-brand text-left px-5 cursor-pointer disabled:opacity-40 hover:brightness-110 transition-all"
+        className="mt-3 w-full max-w-[624px] min-h-[72px] rounded-[14px] bg-surface-active border border-brand text-left px-5 py-3 cursor-pointer disabled:opacity-40 hover:brightness-110 transition-all"
       >
         <p className="text-[13px] font-semibold text-text-primary">Create a new Nostr identity</p>
         <p className="text-[10px] text-text-secondary mt-1">Generate a new key and protect it with a passkey.</p>
@@ -83,7 +83,7 @@ export default function PasskeyPage() {
       <button
         onClick={handleUnlock}
         disabled={loading !== null}
-        className="mt-3 w-[624px] h-[72px] rounded-[14px] bg-sidebar border border-border text-left px-5 cursor-pointer disabled:opacity-40 hover:bg-pill-subtle transition-all"
+        className="mt-3 w-full max-w-[624px] min-h-[72px] rounded-[14px] bg-sidebar border border-border text-left px-5 py-3 cursor-pointer disabled:opacity-40 hover:bg-pill-subtle transition-all"
       >
         <p className="text-[13px] font-semibold text-text-primary">Unlock existing passkey identity</p>
         <p className="text-[10px] text-text-secondary mt-1">Use a passkey already created for this suite.</p>
@@ -99,7 +99,7 @@ export default function PasskeyPage() {
         </p>
       )}
 
-      <div className="mt-[38px] w-[624px] h-[170px] rounded-[14px] bg-sidebar border border-border p-5">
+      <div className="mt-[38px] w-full max-w-[624px] min-h-[170px] rounded-[14px] bg-sidebar border border-border p-5">
         <p className="text-[12px] font-semibold text-text-primary">Recovery</p>
         <p className="text-[11px] text-text-secondary mt-3 max-w-[550px]">
           Create an encrypted recovery package or connect a remote signer as backup.

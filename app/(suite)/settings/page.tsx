@@ -8,6 +8,7 @@ import { useIdentityStore } from "@/lib/stores/identity";
 import { useRelaysStore } from "@/lib/stores/relays";
 import { useBlossomStore } from "@/lib/stores/blossom";
 import { useSettingsStore, SETTING_DEFAULTS, type SettingKey } from "@/lib/stores/settings";
+import { useLabelsStore } from "@/lib/stores/labels";
 import { deleteDatabase, graph } from "@/lib/db/poly";
 import IdentityDialog from "@/components/IdentityDialog";
 import { ToggleRow } from "./_components/ToggleRow";
@@ -152,7 +153,7 @@ export default function SettingsPage() {
   })();
 
   return (
-    <div className="flex-1 grid grid-cols-[300px_1fr] lg:grid-cols-[300px_248px_1fr] divide-x divide-border">
+    <div className="flex-1 min-w-0 grid grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_220px_minmax(0,1fr)] xl:grid-cols-[300px_248px_minmax(0,1fr)] divide-x divide-border">
       {/* Column 1: Category nav */}
       <div className="bg-pill-subtle pl-6 pr-4 pt-4 pb-4 flex flex-col h-full overflow-hidden">
         <h1 className="text-text-near-white text-[24px] font-semibold mb-5">Settings</h1>
@@ -307,6 +308,8 @@ function ProfileContent() {
 function IdentitySigningContent({ router }: { router: ReturnType<typeof useRouter> }) {
   const identity = useIdentityStore((s) => s.identity);
   const usingNip07 = useIdentityStore((s) => s.usingNip07);
+  const usingNip46 = useIdentityStore((s) => s.usingNip46);
+  const usingPasskey = useIdentityStore((s) => s.usingPasskey);
   const connectNip07 = useIdentityStore((s) => s.connectNip07);
   const createOrImport = useIdentityStore((s) => s.createOrImport);
   const logout = useIdentityStore((s) => s.logout);
@@ -342,7 +345,7 @@ function IdentitySigningContent({ router }: { router: ReturnType<typeof useRoute
           <span className="text-white text-[25px] font-semibold">{initials}</span>
         </div>
         <div>
-          <p className="text-[18px] font-semibold text-text-primary">{identity?.profile?.displayName || identity?.profile?.name || "Local identity"}</p>
+          <p className="text-[18px] font-semibold text-text-primary">{identity?.profile?.displayName || identity?.profile?.name || (usingNip46 ? "Remote signer identity" : "Local identity")}</p>
           <p className="text-[11px] text-brand-light">{identity?.nip05 ?? "No NIP-05"}</p>
           <p className="text-[10px] text-text-tertiary">{identity?.npub ?? "No identity loaded"}</p>
         </div>
@@ -363,25 +366,29 @@ function IdentitySigningContent({ router }: { router: ReturnType<typeof useRoute
 
       <SectionHeader title="Signing Method" />
       <div className="flex gap-2 max-w-lg">
-        {["NIP-07 Extension", "Local Key Store", "NIP-46 Bunker"].map((method) => (
-          <button
-            key={method}
-            onClick={() => {
-              if (method === "NIP-07 Extension") void connectNip07();
-              if (method === "Local Key Store") void createOrImport();
-            }}
-            disabled={method === "NIP-46 Bunker"}
-            className={`h-9 px-4 rounded-pill text-[12px] font-medium border cursor-pointer transition-all ${
-              (method === "NIP-07 Extension" && usingNip07) || (method === "Local Key Store" && !usingNip07)
-                ? "bg-surface-active border-brand text-brand-light"
-                : method === "NIP-46 Bunker"
-                  ? "bg-pill-subtle border-border text-text-tertiary opacity-50 cursor-not-allowed"
+        {["NIP-07 Extension", "Local Key Store", "NIP-46 Bunker"].map((method) => {
+          const isActive =
+            (method === "NIP-07 Extension" && usingNip07) ||
+            (method === "NIP-46 Bunker" && usingNip46) ||
+            (method === "Local Key Store" && !usingNip07 && !usingNip46 && !usingPasskey);
+          return (
+            <button
+              key={method}
+              onClick={() => {
+                if (method === "NIP-07 Extension") void connectNip07();
+                if (method === "Local Key Store") void createOrImport();
+                if (method === "NIP-46 Bunker") router.push("/login/nip46");
+              }}
+              className={`h-9 px-4 rounded-pill text-[12px] font-medium border cursor-pointer transition-all ${
+                isActive
+                  ? "bg-surface-active border-brand text-brand-light"
                   : "bg-pill-subtle border-border text-text-secondary hover:border-brand/50"
-            }`}
-          >
-            {method}
-          </button>
-        ))}
+              }`}
+            >
+              {method}
+            </button>
+          );
+        })}
       </div>
 
       <SectionHeader title="Export Identity" />
@@ -398,24 +405,129 @@ function IdentitySigningContent({ router }: { router: ReturnType<typeof useRoute
 }
 
 function SessionsContent() {
+  const identity = useIdentityStore((s) => s.identity);
+  const usingNip07 = useIdentityStore((s) => s.usingNip07);
+  const usingNip46 = useIdentityStore((s) => s.usingNip46);
+  const usingPasskey = useIdentityStore((s) => s.usingPasskey);
+  const logout = useIdentityStore((s) => s.logout);
+  const statuses = useRelaysStore((s) => s.statuses);
+  const connectedRelays = Object.values(statuses).filter((r) => r.connected);
+  const authLabel = usingNip46
+    ? "NIP-46 Remote Signer"
+    : usingNip07
+      ? "NIP-07 Browser Extension"
+      : usingPasskey
+        ? "Passkey"
+        : "Local Key Store";
+
   return (
     <>
       <h2 className="text-[24px] font-semibold text-text-primary">Sessions</h2>
-      <p className="text-[11px] text-text-tertiary mt-1 mb-6">Devices and clients connected to your identity.</p>
-      <div className="border border-border rounded-pill bg-pill-subtle p-6 text-center max-w-lg">
-        <p className="text-text-tertiary text-[13px]">Session management coming soon</p>
+      <p className="text-[11px] text-text-tertiary mt-1 mb-6">Active signing session and connected relays.</p>
+      <div className="border border-border rounded-pill bg-pill-subtle p-5 space-y-4 max-w-lg">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-[13px] font-semibold text-text-primary">Current session</p>
+            <p className="text-[11px] text-text-tertiary mt-0.5">{authLabel}</p>
+          </div>
+          <span className="px-3 py-1 rounded-pill bg-ok/15 text-ok text-[11px] font-medium">
+            {identity ? "Active" : "Signed out"}
+          </span>
+        </div>
+        {identity && (
+          <div className="text-[11px] text-text-secondary break-all bg-sidebar border border-border rounded-[10px] p-3">
+            <p className="text-text-tertiary mb-1">Public key</p>
+            <p className="font-mono">{identity.npub}</p>
+          </div>
+        )}
+        <div>
+          <p className="text-[11px] text-text-tertiary mb-2">
+            Connected relays ({connectedRelays.length}/{Object.keys(statuses).length})
+          </p>
+          <div className="space-y-1">
+            {connectedRelays.map((r) => (
+              <div key={r.url} className="flex items-center justify-between text-[11px] text-text-secondary">
+                <span>{r.url}</span>
+                <span className="text-ok">{r.latency >= 0 ? `${r.latency} ms` : "connected"}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        {identity && (
+          <button
+            onClick={() => logout()}
+            className="h-9 px-4 rounded-pill bg-danger/10 border border-danger/30 text-danger text-[12px] font-semibold cursor-pointer hover:bg-danger/20 transition-all"
+          >
+            Disconnect session
+          </button>
+        )}
       </div>
     </>
   );
 }
 
 function RecoveryContent() {
+  const identity = useIdentityStore((s) => s.identity);
+  const usingNip07 = useIdentityStore((s) => s.usingNip07);
+  const usingNip46 = useIdentityStore((s) => s.usingNip46);
+  const usingPasskey = useIdentityStore((s) => s.usingPasskey);
+  const [copiedNpub, setCopiedNpub] = useState(false);
+
+  const exportNsec = () => {
+    if (!identity?.nsec) return;
+    const blob = new Blob([identity.nsec], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nostr-nsec-backup.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <>
       <h2 className="text-[24px] font-semibold text-text-primary">Recovery</h2>
       <p className="text-[11px] text-text-tertiary mt-1 mb-6">Backup and recovery options for your identity.</p>
-      <div className="border border-border rounded-pill bg-pill-subtle p-6 text-center max-w-lg">
-        <p className="text-text-tertiary text-[13px]">Recovery options coming soon</p>
+      <div className="border border-border rounded-pill bg-pill-subtle p-5 space-y-4 max-w-lg">
+        <div>
+          <p className="text-[13px] font-semibold text-text-primary">Public Identity (npub)</p>
+          <p className="text-[11px] text-text-secondary break-all mt-1">{identity?.npub ?? "Not signed in"}</p>
+          {identity?.npub && (
+            <button
+              onClick={() => {
+                void navigator.clipboard?.writeText(identity.npub);
+                setCopiedNpub(true);
+                setTimeout(() => setCopiedNpub(false), 2000);
+              }}
+              className="mt-2 h-8 px-3 rounded-pill bg-sidebar border border-border text-[11px] text-text-secondary cursor-pointer hover:border-brand/50"
+            >
+              {copiedNpub ? "Copied npub" : "Copy npub"}
+            </button>
+          )}
+        </div>
+        <hr className="border-border" />
+        {identity?.nsec && !usingNip07 && !usingNip46 && !usingPasskey ? (
+          <div>
+            <p className="text-[13px] font-semibold text-text-primary">Secret Key Backup (nsec)</p>
+            <p className="text-[11px] text-text-tertiary mt-1 mb-3">
+              Store your nsec offline in a password manager or hardware backup.
+            </p>
+            <button
+              onClick={exportNsec}
+              className="h-9 px-4 rounded-pill bg-brand text-white text-[12px] font-semibold cursor-pointer hover:brightness-110"
+            >
+              Download nsec backup
+            </button>
+          </div>
+        ) : (
+          <p className="text-[12px] text-text-secondary">
+            {usingNip46
+              ? "Your private key is held by your NIP-46 remote signer. Back up your key from your signer app."
+              : usingPasskey
+                ? "Your key is bound to your device passkey."
+                : "Your private key is managed by your NIP-07 browser extension."}
+          </p>
+        )}
       </div>
     </>
   );
@@ -527,18 +639,93 @@ function PostReadingContent() {
 }
 
 function FoldersLabelsContent() {
+  const byId = useLabelsStore((s) => s.byId);
+  const allIds = useLabelsStore((s) => s.allIds);
+  const createLabel = useLabelsStore((s) => s.createLabel);
+  const deleteLabel = useLabelsStore((s) => s.deleteLabel);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("var(--color-brand)");
+
+  const handleAdd = async () => {
+    if (!name.trim()) return;
+    await createLabel(name.trim(), color);
+    setName("");
+  };
+
   return (
     <>
       <h2 className="text-[24px] font-semibold text-text-primary">Folders & labels</h2>
       <p className="text-[11px] text-text-tertiary mt-1 mb-6">Organise posts by folder or label.</p>
-      <div className="border border-border rounded-pill bg-pill-subtle p-6 text-center max-w-lg">
-        <p className="text-text-tertiary text-[13px]">Label management coming soon</p>
+      <div className="flex items-center gap-2 max-w-lg mb-4">
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") void handleAdd(); }}
+          placeholder="New label name…"
+          className="flex-1 h-9 px-3 rounded-pill bg-pill-subtle border border-border text-[12px] text-text-primary placeholder-text-placeholder outline-none"
+        />
+        <select
+          value={color}
+          onChange={(e) => setColor(e.target.value)}
+          aria-label="Label color"
+          className="h-9 px-3 rounded-pill bg-pill-subtle border border-border text-[12px] text-text-secondary outline-none"
+        >
+          <option value="var(--color-brand)">Purple</option>
+          <option value="var(--color-info)">Blue</option>
+          <option value="var(--color-ok)">Green</option>
+          <option value="var(--color-warn)">Amber</option>
+          <option value="var(--color-danger)">Red</option>
+        </select>
+        <button
+          onClick={() => void handleAdd()}
+          disabled={!name.trim()}
+          className="h-9 px-4 rounded-pill bg-brand text-white text-[12px] font-semibold cursor-pointer hover:brightness-110 disabled:opacity-40"
+        >
+          Add
+        </button>
+      </div>
+      <div className="space-y-2 max-w-lg">
+        {allIds.length === 0 ? (
+          <p className="text-[12px] text-text-tertiary">No custom labels yet.</p>
+        ) : (
+          allIds.map((id) => {
+            const label = byId[id];
+            if (!label) return null;
+            return (
+              <div key={id} className="flex items-center justify-between px-4 py-2.5 rounded-pill border border-border bg-pill-subtle">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: label.color }} />
+                  <span className="text-[13px] text-text-primary">{label.name}</span>
+                </div>
+                <button
+                  onClick={() => void deleteLabel(id)}
+                  className="text-[11px] text-danger cursor-pointer hover:underline"
+                >
+                  Delete
+                </button>
+              </div>
+            );
+          })
+        )}
       </div>
     </>
   );
 }
 
 function PostSignaturesContent() {
+  const [sigText, setSigText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try { return localStorage.getItem("post-custom-signature") ?? ""; } catch { return ""; }
+  });
+  const [saved, setSaved] = useState(false);
+
+  const saveSig = () => {
+    try { localStorage.setItem("post-custom-signature", sigText); } catch {}
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
   return (
     <>
       <h2 className="text-[24px] font-semibold text-text-primary">Signatures</h2>
@@ -547,24 +734,101 @@ function PostSignaturesContent() {
         settingKey="default-signature"
         label="Default signature"
         description="Append a selected signature to new posts."
-        options={[{ value: "none", label: "None" }]}
+        options={[{ value: "none", label: "None" }, { value: "custom", label: "Custom signature" }]}
         defaultValue="none"
       />
       <hr className="border-border" />
-      <div className="border border-border rounded-pill bg-pill-subtle p-6 text-center max-w-lg mt-6">
-        <p className="text-text-tertiary text-[13px]">Signature editor coming soon</p>
+      <div className="max-w-lg mt-6 space-y-3">
+        <label className="block text-[12px] font-medium text-text-primary">Custom signature</label>
+        <textarea
+          value={sigText}
+          onChange={(e) => setSigText(e.target.value)}
+          rows={4}
+          placeholder="Sent via Post — Private Nostr Mail"
+          className="w-full rounded-[12px] border border-border bg-pill-subtle p-3 text-[12px] text-text-primary placeholder-text-placeholder outline-none"
+        />
+        <button
+          onClick={saveSig}
+          className="h-9 px-4 rounded-pill bg-brand text-white text-[12px] font-semibold cursor-pointer hover:brightness-110"
+        >
+          {saved ? "Saved!" : "Save signature"}
+        </button>
       </div>
     </>
   );
 }
 
 function RulesContent() {
+  const [rules, setRules] = useState<Array<{ id: string; match: string; action: string }>>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem("post-mail-rules");
+      return raw ? JSON.parse(raw) : [];
+    } catch { return []; }
+  });
+  const [match, setMatch] = useState("");
+  const [action, setAction] = useState("archive");
+
+  const persistRules = (next: Array<{ id: string; match: string; action: string }>) => {
+    setRules(next);
+    try { localStorage.setItem("post-mail-rules", JSON.stringify(next)); } catch {}
+  };
+
+  const addRule = () => {
+    if (!match.trim()) return;
+    persistRules([...rules, { id: crypto.randomUUID(), match: match.trim(), action }]);
+    setMatch("");
+  };
+
   return (
     <>
       <h2 className="text-[24px] font-semibold text-text-primary">Rules</h2>
       <p className="text-[11px] text-text-tertiary mt-1 mb-6">Automate actions based on post conditions.</p>
-      <div className="border border-border rounded-pill bg-pill-subtle p-6 text-center max-w-lg">
-        <p className="text-text-tertiary text-[13px]">Rules coming soon</p>
+      <div className="flex items-center gap-2 max-w-lg mb-4">
+        <input
+          type="text"
+          value={match}
+          onChange={(e) => setMatch(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") addRule(); }}
+          placeholder="If subject/sender contains…"
+          className="flex-1 h-9 px-3 rounded-pill bg-pill-subtle border border-border text-[12px] text-text-primary placeholder-text-placeholder outline-none"
+        />
+        <select
+          value={action}
+          onChange={(e) => setAction(e.target.value)}
+          aria-label="Rule action"
+          className="h-9 px-3 rounded-pill bg-pill-subtle border border-border text-[12px] text-text-secondary outline-none"
+        >
+          <option value="archive">Archive</option>
+          <option value="star">Star</option>
+          <option value="mark-read">Mark read</option>
+        </select>
+        <button
+          onClick={addRule}
+          disabled={!match.trim()}
+          className="h-9 px-4 rounded-pill bg-brand text-white text-[12px] font-semibold cursor-pointer hover:brightness-110 disabled:opacity-40"
+        >
+          Add rule
+        </button>
+      </div>
+      <div className="space-y-2 max-w-lg">
+        {rules.length === 0 ? (
+          <p className="text-[12px] text-text-tertiary">No rules configured yet.</p>
+        ) : (
+          rules.map((r) => (
+            <div key={r.id} className="flex items-center justify-between px-4 py-2.5 rounded-pill border border-border bg-pill-subtle">
+              <span className="text-[12px] text-text-primary">
+                Contains &ldquo;{r.match}&rdquo; → {r.action}
+              </span>
+              <button
+                onClick={() => persistRules(rules.filter((x) => x.id !== r.id))}
+                className="text-[11px] text-danger cursor-pointer hover:underline"
+              >
+                Remove
+              </button>
+            </div>
+          ))
+        )}
       </div>
     </>
   );

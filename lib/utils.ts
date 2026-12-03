@@ -15,10 +15,12 @@ export function formatSize(bytes: number | undefined | null): string {
 }
 
 export function formatRelativeTime(ts: number): string {
-  const diff = Date.now() - ts
+  if (!Number.isFinite(ts) || ts <= 0) return ""
+  const ms = ts < 1e12 ? ts * 1000 : ts
+  const diff = Date.now() - ms
   if (diff < 60_000) return "now"
-  if (diff < 86_400_000) return formatDistanceToNow(ts, { includeSeconds: false })
-  return format(ts, SHORT_DATE)
+  if (diff < 86_400_000) return formatDistanceToNow(ms, { includeSeconds: false })
+  return format(ms, SHORT_DATE)
 }
 
 export const SHORT_DATE = "MMM d";
@@ -29,7 +31,9 @@ export function generateId(): string {
 }
 
 export function formatDate(ts: number): string {
-  return format(ts, SHORT_DATE_TIME)
+  if (!Number.isFinite(ts) || ts <= 0) return ""
+  const ms = ts < 1e12 ? ts * 1000 : ts
+  return format(ms, SHORT_DATE_TIME)
 }
 
 export function isHexPubkey(value: string): boolean {

@@ -1,9 +1,12 @@
 import { create } from "zustand";
 import { graph, putNode, putNodes, getNodes, clearNodes, contactSearchText } from "@/lib/db/poly";
-import { npubEncode } from "nostr-tools/nip19";
+import { npubEncode, decode } from "nostr-tools/nip19";
+import { finalizeEvent } from "nostr-tools/pure";
 import { fetchContactList, batchFetchProfiles } from "@post/nostr-core";
 import { useRelaysStore } from "@/lib/stores/relays";
 import { useIdentityStore } from "@/lib/stores/identity";
+import { useProfilesStore } from "@/lib/stores/profiles";
+import { parseRecipientEntry } from "@/lib/utils";
 import type { Contact } from "@/lib/types";
 
 export type ContactStatus = "Following" | "Muted" | "Blocked";
@@ -34,7 +37,54 @@ interface ContactsState {
   loading: boolean;
   loadContacts: () => Promise<void>;
   fetchNostrContacts: () => Promise<void>;
+  addContact: (input: string) => Promise<ContactView>;
   setStatus: (id: string, status: ContactStatus) => Promise<void>;
+}
+
+async function publishContactLists(contacts: ContactView[]): Promise<void> {
+  const pool = useRelaysStore.getState().pool;
+  const { identity, getSigner } = useIdentityStore.getState();
+  if (!pool || !identity) return;
+
+  const followingTags = contacts
+    .filter((c) => c.status === "Following")
+    .map((c) => ["p", c.pubkey, c.relayRecommended || "", c.name || ""]);
+  const muteTags = contacts
+    .filter((c) => c.status === "Muted" || c.status === "Blocked")
+    .map((c) => ["p", c.pubkey]);
+
+  const signTemplate = async (template: { kind: number; tags: string[][]; content: string; created_at: number }) => {
+    if (identity.nsec) {
+      const decoded = decode(identity.nsec);
+      if (decoded.type === "nsec") return finalizeEvent(template, decoded.data);
+    }
+    const signer = getSigner();
+    if (signer) {
+      const signed = await signer.signEvent(template);
+      return { ...template, ...signed, pubkey: identity.pubkey };
+    }
+    return null;
+  };
+
+  try {
+    const followEvent = await signTemplate({
+      kind: 3,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: followingTags,
+      content: "",
+    });
+    if (followEvent) await pool.publish(followEvent as any);
+
+    const muteEvent = await signTemplate({
+      kind: 10000,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: muteTags,
+      content: "",
+    });
+    if (muteEvent) await pool.publish(muteEvent as any);
+  } catch (err) {
+    console.warn("Failed to publish contact/mute list:", err);
+  }
 }
 
 export const useContactsStore = create<ContactsState>((set, get) => ({
@@ -78,7 +128,8 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
       return;
     }
 
-    const pubkeys = await fetchContactList(pool, myPubkey);
+    const rawPubkeys = await fetchContactList(pool, myPubkey);
+    const pubkeys = rawPubkeys.filter((p): p is string => typeof p === "string" && p.length > 0);
     if (pubkeys.length === 0) {
       set({ loading: false });
       return;
@@ -96,11 +147,15 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
       const nip05 = profile?.nip05 || existingContact?.nip05 || "";
       const picture = profile?.picture || existingContact?.picture || "";
       const about = profile?.about || existingContact?.about || "";
+      let npub = existingContact?.npub ?? pubkey;
+      try {
+        npub = npubEncode(pubkey);
+      } catch {}
 
       return {
         id: pubkey,
         pubkey,
-        npub: npubEncode(pubkey),
+        npub,
         name,
         about,
         picture,
@@ -127,6 +182,53 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
     set({ contacts, loading: false });
   },
 
+  async addContact(input: string): Promise<ContactView> {
+    const resolved = await parseRecipientEntry(input);
+    const existing = get().contacts.find((c) => c.pubkey === resolved.pubkey);
+    if (existing) return existing;
+
+    const cachedProfile = useProfilesStore.getState().byPubkey[resolved.pubkey];
+    const buildContact = (profile?: { displayName?: string; name?: string; nip05?: string; about?: string; picture?: string } | null): ContactView => {
+      const name = profile?.displayName || profile?.name || resolved.name || resolved.pubkey.slice(0, 8);
+      const nip05 = profile?.nip05 || "";
+      const about = profile?.about || "";
+      return {
+        id: resolved.pubkey,
+        pubkey: resolved.pubkey,
+        npub: resolved.npub,
+        name,
+        about,
+        picture: profile?.picture || "",
+        nip05,
+        nip05Verified: Boolean(nip05),
+        lastMessageAt: 0,
+        relayRecommended: "",
+        initials: name.slice(0, 2).toUpperCase(),
+        handle: nip05 ? `@${nip05.split("@")[0]}` : `@${name.toLowerCase().replace(/\s+/g, "")}`,
+        bio: about,
+        status: "Following",
+        timestamp: "",
+        color: pickColor(name),
+      };
+    };
+
+    const contact = buildContact(cachedProfile);
+    const next = [contact, ...get().contacts];
+    set({ contacts: next });
+    await putNode("contact", contact.pubkey, contact as any, contactSearchText(contact as any));
+    void publishContactLists(next);
+
+    if (!cachedProfile) {
+      void useProfilesStore.getState().fetchProfile(resolved.pubkey).then(async (profile) => {
+        if (!profile) return;
+        const enriched = buildContact(profile);
+        set({ contacts: get().contacts.map((c) => (c.pubkey === resolved.pubkey ? enriched : c)) });
+        await putNode("contact", enriched.pubkey, enriched as any, contactSearchText(enriched as any));
+      });
+    }
+    return contact;
+  },
+
   async setStatus(id, status) {
     const contacts = get().contacts.map((contact) => contact.id === id ? { ...contact, status } : contact);
     set({ contacts });
@@ -134,5 +236,6 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
     if (contact) {
       await putNode('contact', contact.pubkey ?? contact.id, contact as any, contactSearchText(contact as any));
     }
+    void publishContactLists(contacts);
   },
 }));

@@ -12,37 +12,42 @@ import EmptyState from "@/components/EmptyState";
 import { useKeyboardNav } from "@/lib/useKeyboard";
 import { useMessagesStore } from "@/lib/stores/messages";
 import { useSettingsStore } from "@/lib/stores/settings";
+import { useIdentityStore } from "@/lib/stores/identity";
+import { getThreadKey } from "@/lib/thread";
 
 type DisplayItem =
   | { type: "message"; message: MockMessage }
   | { type: "group"; group: ConversationGroup };
 
-function groupByConversation(messages: MockMessage[]): DisplayItem[] {
-  const groups = new Map<string, MockMessage[]>();
-  const singles: DisplayItem[] = [];
+function groupByConversation(messages: MockMessage[], myPubkey: string | null): DisplayItem[] {
+  const byId: Record<string, MockMessage> = {};
+  for (const m of messages) byId[m.id] = m;
 
+  const groups = new Map<string, MockMessage[]>();
   for (const m of messages) {
-    if (m.conversationId) {
-      const existing = groups.get(m.conversationId) ?? [];
-      existing.push(m);
-      groups.set(m.conversationId, existing);
+    const key = getThreadKey(m.id, byId, myPubkey);
+    const existing = groups.get(key) ?? [];
+    existing.push(m);
+    groups.set(key, existing);
+  }
+
+  const items: DisplayItem[] = [];
+  for (const [conversationId, msgs] of groups) {
+    msgs.sort((a, b) => b.createdAt - a.createdAt);
+    if (msgs.length > 1) {
+      items.push({ type: "group", group: { conversationId, messages: msgs } });
     } else {
-      singles.push({ type: "message", message: m });
+      items.push({ type: "message", message: msgs[0] });
     }
   }
 
-  for (const [conversationId, msgs] of groups) {
-    msgs.sort((a, b) => b.createdAt - a.createdAt);
-    singles.push({ type: "group", group: { conversationId, messages: msgs } });
-  }
-
-  singles.sort((a, b) => {
+  items.sort((a, b) => {
     const aTime = a.type === "group" ? a.group.messages[0].createdAt : a.message.createdAt;
     const bTime = b.type === "group" ? b.group.messages[0].createdAt : b.message.createdAt;
     return bTime - aTime;
   });
 
-  return singles;
+  return items;
 }
 
 function SkeletonCard() {
@@ -140,7 +145,12 @@ export default function MessageListView({
     return result;
   }, [messages, activeFilter, debouncedQuery]);
 
-  const conversationView = useSettingsStore((s) => (s.values["conversation-view"] ?? false) as boolean);
+  const conversationView = useSettingsStore((s) => (s.values["conversation-view"] ?? true) as boolean);
+  const myPubkey = useIdentityStore((s) => s.identity?.pubkey ?? null);
+
+  const toggleConversationView = useCallback(() => {
+    useSettingsStore.getState().setValue("conversation-view", !conversationView);
+  }, [conversationView]);
 
   const handleSelect = useCallback(
     (id: string) => {
@@ -151,8 +161,8 @@ export default function MessageListView({
 
   const displayItems = useMemo<DisplayItem[]>(() => {
     if (!conversationView) return filtered.map((m) => ({ type: "message" as const, message: m }));
-    return groupByConversation(filtered);
-  }, [filtered, conversationView]);
+    return groupByConversation(filtered, myPubkey);
+  }, [filtered, conversationView, myPubkey]);
 
   const navIds = useMemo(() => displayItems.map((item) => {
     if (item.type === "group") return item.group.messages[0].id;
@@ -175,16 +185,30 @@ export default function MessageListView({
           <h2 className="text-[22px] font-semibold leading-none text-text-near-white" tabIndex={-1}>{title}</h2>
           <p className="mt-[7px] text-[11px] text-text-secondary">{subtitle}</p>
         </div>
-        <button
-          onClick={toggleBatchMode}
-          className={`h-7 px-3 rounded-pill text-[11px] font-medium border transition-all duration-150 cursor-pointer ${
-            batchMode
-              ? "bg-surface-active border-brand text-brand-light"
-              : "bg-sidebar border-border text-text-secondary hover:border-brand/50"
-          }`}
-        >
-          {batchMode ? "Done" : "Select"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={toggleConversationView}
+            aria-pressed={conversationView}
+            title="Group messages into conversation threads"
+            className={`h-7 px-3 rounded-pill text-[11px] font-medium border transition-all duration-150 cursor-pointer ${
+              conversationView
+                ? "bg-surface-active border-brand text-brand-light"
+                : "bg-sidebar border-border text-text-secondary hover:border-brand/50"
+            }`}
+          >
+            Threaded
+          </button>
+          <button
+            onClick={toggleBatchMode}
+            className={`h-7 px-3 rounded-pill text-[11px] font-medium border transition-all duration-150 cursor-pointer ${
+              batchMode
+                ? "bg-surface-active border-brand text-brand-light"
+                : "bg-sidebar border-border text-text-secondary hover:border-brand/50"
+            }`}
+          >
+            {batchMode ? "Done" : "Select"}
+          </button>
+        </div>
       </div>
 
       <div className="px-6 pt-[21px]">
@@ -244,16 +268,16 @@ export default function MessageListView({
                     <ConversationRow
                       group={item.group}
                       selected={effectiveSelectedId === item.group.messages[0].id}
-                      onClick={() => handleSelect(item.group.messages[0].id)}
+                      onSelect={handleSelect}
                     />
                   ) : (
                     <MessageRow
                       message={item.message}
                       selected={effectiveSelectedId === item.message.id}
-                      onClick={() => handleSelect(item.message.id)}
+                      onSelect={handleSelect}
                       batchMode={batchMode}
                       batchSelected={batchSelection.has(item.message.id)}
-                      onBatchToggle={() => handleBatchToggle(item.message.id)}
+                      onBatchSelect={handleBatchToggle}
                     />
                   )}
                 </div>

@@ -22,9 +22,9 @@ const TILES: Array<{ letter: string; label: string; route: string }> = [
   { letter: "M", label: "Post", route: "/mail/inbox" },
   { letter: "D", label: "Drive", route: "/drive" },
   { letter: "C", label: "Calendar", route: "/calendar" },
-  { letter: "N", label: "Notes", route: "/coming-soon?app=N" },
+  { letter: "N", label: "Notes", route: "/notes" },
   { letter: "P", label: "Contacts", route: "/contacts" },
-  { letter: "T", label: "Tasks", route: "/coming-soon?app=T" },
+  { letter: "T", label: "Tasks", route: "/tasks" },
 ];
 
 export default function IconDock() {
@@ -47,13 +47,20 @@ export default function IconDock() {
     () => AVATAR_COLORS[hashInitials(avatarInitial) % AVATAR_COLORS.length],
     [avatarInitial]
   );
+  const isSettings = pathname.startsWith("/settings");
   const activeLetter = useMemo(() => pathname.startsWith("/calendar")
     ? "C"
     : pathname.startsWith("/drive")
       ? "D"
       : pathname.startsWith("/contacts")
         ? "P"
-        : "M", [pathname]);
+        : pathname.startsWith("/notes")
+          ? "N"
+          : pathname.startsWith("/tasks")
+            ? "T"
+            : isSettings || pathname.startsWith("/apps")
+              ? null
+              : "M", [pathname, isSettings]);
   const inactiveTiles = useMemo(
     () => TILES.filter((tile) => tile.letter !== activeLetter),
     [activeLetter]
@@ -65,18 +72,27 @@ export default function IconDock() {
   useEffect(() => {
     if (!query.trim()) {
       setSearchResults([]);
+      setSearching(false);
       return;
     }
+    let cancelled = false;
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
         const nodes = await searchMessages(query, 5);
-        setSearchResults(nodes.map((n: any) => n.data ?? n));
+        if (!cancelled) {
+          setSearchResults(nodes.map((n: any) => n.data ?? n));
+        }
       } finally {
-        setSearching(false);
+        if (!cancelled) {
+          setSearching(false);
+        }
       }
     }, 150);
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   const handleSelect = useCallback((message: Message) => {
@@ -93,12 +109,23 @@ export default function IconDock() {
       </div>
 
       {/* Active app */}
-      <button
-        onClick={toggleSwitcher}
-        className="mt-[24px] w-10 h-10 rounded-tile-2 bg-surface-active border border-brand flex items-center justify-center flex-shrink-0 cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-dock"
-      >
-        <span className="text-brand-light text-[14px] font-semibold">{activeLetter}</span>
-      </button>
+      {activeLetter ? (
+        <button
+          onClick={toggleSwitcher}
+          aria-label="Switch app"
+          className="mt-[24px] w-10 h-10 rounded-tile-2 bg-surface-active border border-brand flex items-center justify-center flex-shrink-0 cursor-pointer focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-dock"
+        >
+          <span className="text-brand-light text-[14px] font-semibold">{activeLetter}</span>
+        </button>
+      ) : (
+        <button
+          onClick={toggleSwitcher}
+          aria-label="Switch app"
+          className="mt-[24px] w-10 h-10 rounded-tile-2 border border-border bg-transparent flex items-center justify-center flex-shrink-0 cursor-pointer hover:brightness-125 transition-[brightness] duration-150 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-dock"
+        >
+          <span className="text-text-secondary text-[14px] font-semibold">⋮⋮</span>
+        </button>
+      )}
 
       {/* Inactive apps — click navigates directly */}
       {inactiveTiles.map((tile) => (
@@ -125,8 +152,16 @@ export default function IconDock() {
       </button>
 
       {/* Settings */}
-      <Link href="/settings" aria-label="Settings" className="mt-[10px] w-10 h-10 rounded-tile-2 border border-border bg-transparent flex items-center justify-center flex-shrink-0 hover:brightness-125 transition-[brightness] duration-150 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-dock">
-        <Settings size={14} className="text-text-secondary" />
+      <Link
+        href="/settings"
+        aria-label="Settings"
+        className={`mt-[10px] w-10 h-10 rounded-tile-2 border flex items-center justify-center flex-shrink-0 transition-[brightness] duration-150 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-dock ${
+          isSettings
+            ? "bg-surface-active border-brand text-brand-light"
+            : "border-border bg-transparent text-text-secondary hover:brightness-125"
+        }`}
+      >
+        <Settings size={14} />
       </Link>
 
       {/* Spacer */}
@@ -162,7 +197,10 @@ export default function IconDock() {
                 className="h-9 w-full rounded-[10px] border border-border bg-sidebar px-3 text-[12px] text-text-primary outline-none placeholder:text-text-placeholder"
               />
               <Command.List className="mt-3 space-y-1">
-                {query.trim() && searchResults.length === 0 && (
+                {searching && (
+                  <p className="text-[12px] text-text-tertiary">Searching…</p>
+                )}
+                {!searching && query.trim() && searchResults.length === 0 && (
                   <p className="text-[12px] text-text-tertiary">No messages found.</p>
                 )}
                 {searchResults.map((message) => (

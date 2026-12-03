@@ -12,7 +12,9 @@ import { useMailboxStore } from "@/lib/stores/mailboxes";
 import { useSettingsStore } from "@/lib/stores/settings";
 import { useIdentityStore } from "@/lib/stores/identity";
 import { useGroupsStore } from "@/lib/stores/groups";
-import { useMailboxMessages } from "../_components/useMailboxMessages";
+import { useLabelsStore } from "@/lib/stores/labels";
+import { useProfilesStore } from "@/lib/stores/profiles";
+import { useMailboxMessages, realToMock } from "../_components/useMailboxMessages";
 import { getThreadMessages } from "@/lib/thread";
 import { graph, EDGE } from "@/lib/db/poly";
 import Sidebar from "./Sidebar";
@@ -30,27 +32,62 @@ export default function MailContent({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const selectedId = searchParams.get("c");
   const composeOpen = searchParams.get("compose") === "true";
+  const composeStatus = useComposeStore((s) => s.status);
+  const composeVisible = composeOpen || composeStatus !== "closed";
   const mailboxFromPath = pathname.split("/")[2] || "inbox";
   const currentMailbox = ["inbox","starred","snoozed","sent","drafts","archive","spam"].includes(mailboxFromPath) ? mailboxFromPath : "inbox";
 
-  const { unreadCount: inboxUnreadCount } = useMailboxMessages("inbox");
   const { messages: currentMessages } = useMailboxMessages(currentMailbox);
-  const { messages: allMessages } = useMailboxMessages("all");
-  const selectedMessage = selectedId
-    ? currentMessages.find((m) => m.id === selectedId) ?? allMessages.find((m) => m.id === selectedId) ?? null
-    : currentMessages[0] ?? null;
-
   const messagesById = useMessagesStore((s) => s.byId);
-  const conversationView = useSettingsStore((s) => (s.values["conversation-view"] ?? false) as boolean);
+  const messageIds = useMessagesStore((s) => s.ids);
+  const myPubkey = useIdentityStore((s) => s.identity?.pubkey ?? null);
+  const labelsById = useLabelsStore((s) => s.byId);
+  const profilesByPubkey = useProfilesStore((s) => s.byPubkey);
+  const groupsByPubkey = useGroupsStore((s) => s.byPubkey);
+
+  const inboxUnreadCount = useMemo(() => {
+    let count = 0;
+    for (const id of messageIds) {
+      const m = messagesById[id];
+      if (
+        m &&
+        !m.read &&
+        !m.archived &&
+        !m.spam &&
+        m.snoozedUntil === null &&
+        (myPubkey === null || m.recipientPubkey === myPubkey || m.recipientPubkey in groupsByPubkey)
+      ) {
+        count++;
+      }
+    }
+    return count;
+  }, [messageIds, messagesById, myPubkey, groupsByPubkey]);
+
+  const selectedMessage = useMemo(() => {
+    if (!selectedId) return currentMessages[0] ?? null;
+    const inCurrent = currentMessages.find((m) => m.id === selectedId);
+    if (inCurrent) return inCurrent;
+    const raw = messagesById[selectedId];
+    return raw ? realToMock(raw, labelsById, profilesByPubkey, myPubkey, groupsByPubkey) : null;
+  }, [selectedId, currentMessages, messagesById, labelsById, profilesByPubkey, myPubkey, groupsByPubkey]);
+
+  const conversationView = useSettingsStore((s) => (s.values["conversation-view"] ?? true) as boolean);
   const threadMessages = useMemo(
-    () => (selectedMessage ? getThreadMessages(selectedMessage.id, messagesById) : []),
-    [selectedMessage, messagesById]
+    () => (selectedMessage ? getThreadMessages(selectedMessage.id, messagesById, myPubkey) : []),
+    [selectedMessage, messagesById, myPubkey]
   );
   const allThreadMessages = useMemo(() => {
     if (!selectedId || !selectedMessage || !conversationView) return [];
     const realSelected = messagesById[selectedMessage.id];
-    if (!realSelected) return threadMessages;
-    return [realSelected, ...threadMessages].sort((a, b) => a.createdAt - b.createdAt);
+    const combined = realSelected ? [realSelected, ...threadMessages] : threadMessages;
+    const seen = new Set<string>();
+    const unique: typeof combined = [];
+    for (const m of combined) {
+      if (!m || seen.has(m.id)) continue;
+      seen.add(m.id);
+      unique.push(m);
+    }
+    return unique.sort((a, b) => a.createdAt - b.createdAt);
   }, [selectedId, selectedMessage, messagesById, threadMessages, conversationView]);
 
   const draftCount = useMailboxStore((s) => s.unreadCounts.drafts);
@@ -170,8 +207,10 @@ export default function MailContent({ children }: { children: React.ReactNode })
   );
 
   const closeCompose = useCallback(() => {
-    router.replace(pathname, { scroll: false });
-  }, [router, pathname]);
+    if (composeOpen) {
+      router.replace(selectedId ? `${pathname}?c=${selectedId}` : pathname, { scroll: false });
+    }
+  }, [composeOpen, router, pathname, selectedId]);
 
   useHotkeys("Escape", (e) => {
     if (selectedMessage && !composeOpen) { e.preventDefault(); clearSelection(); }
@@ -203,6 +242,14 @@ export default function MailContent({ children }: { children: React.ReactNode })
   }, [startSnoozeWatcher]);
 
   useEffect(() => {
+    void useComposeStore.getState().dispatchScheduledDrafts();
+    const interval = setInterval(() => {
+      void useComposeStore.getState().dispatchScheduledDrafts();
+    }, 30_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
     const interval = setInterval(() => void updateStatuses(), 30_000);
     return () => clearInterval(interval);
   }, [updateStatuses]);
@@ -213,16 +260,16 @@ export default function MailContent({ children }: { children: React.ReactNode })
   }, [messageCount, refreshUnreadCounts]);
 
   useLayoutEffect(() => {
-    if (composeOpen) {
+    if (composeOpen && useComposeStore.getState().status === "closed") {
       useComposeStore.getState().open();
     }
   }, [composeOpen]);
 
   return (
     <>
-      {composeOpen && <ComposeModal onClose={closeCompose} />}
+      {composeVisible && <ComposeModal onClose={closeCompose} />}
       <RelayBanner />
-      <div className="flex-1 min-h-0 grid grid-cols-[248px_448px_1fr] divide-x divide-border">
+      <div className="flex-1 min-h-0 min-w-0 grid grid-cols-[190px_minmax(0,1fr)] lg:grid-cols-[220px_340px_minmax(0,1fr)] xl:grid-cols-[248px_448px_minmax(0,1fr)] divide-x divide-border">
         <Sidebar
           inboxUnreadCount={inboxUnreadCount}
           draftCount={draftCount}
@@ -232,7 +279,7 @@ export default function MailContent({ children }: { children: React.ReactNode })
           syncedAgo={syncedAgo}
         />
 
-        <div className="bg-canvas flex flex-col min-h-0 overflow-hidden">
+        <div className={`bg-canvas flex-col min-h-0 min-w-0 overflow-hidden ${selectedId ? "hidden lg:flex" : "flex"}`}>
           {conversationView && selectedId && selectedMessage && allThreadMessages.length > 1 ? (
             <div className="flex flex-col h-full min-h-0">
               <div className="flex items-center gap-2 px-4 pt-[25px] pb-2 flex-shrink-0">
@@ -254,6 +301,7 @@ export default function MailContent({ children }: { children: React.ReactNode })
         </div>
 
         {selectedMessage ? (
+          <div className={`min-h-0 min-w-0 flex-col ${selectedId ? "flex" : "hidden lg:flex"}`}>
           <ReadingPane
             message={selectedMessage}
             starred={selectedMessage.starred}
@@ -274,8 +322,9 @@ export default function MailContent({ children }: { children: React.ReactNode })
             conversationView={conversationView}
             allThreadMessages={allThreadMessages}
           />
+          </div>
         ) : (
-          <div className="bg-dock flex items-center justify-center">
+          <div className={`bg-dock items-center justify-center ${selectedId ? "flex" : "hidden lg:flex"}`}>
             <p className="text-text-tertiary text-[13px]">Select a message to read</p>
           </div>
         )}

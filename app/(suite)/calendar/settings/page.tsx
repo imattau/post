@@ -60,7 +60,7 @@ export default function CalendarSettingsPage() {
         </div>
       )}
       <div className="mt-5 space-y-3">
-        <section className="rounded-[14px] border border-border bg-[#10151D] p-5">
+        <section className="rounded-[14px] border border-border bg-sidebar p-5">
           <p className="text-[12px] font-semibold text-text-near-white">Sync status</p>
           <div className="mt-3 grid gap-3 md:grid-cols-3">
             <div className="rounded-[12px] border border-border bg-pill-subtle p-4">
@@ -78,7 +78,7 @@ export default function CalendarSettingsPage() {
           </div>
         </section>
 
-        <section className="rounded-[14px] border border-border bg-[#10151D] p-5">
+        <section className="rounded-[14px] border border-border bg-sidebar p-5">
           <p className="text-[12px] font-semibold text-text-near-white">Relay configuration</p>
           <p className="mt-1 text-[11px] text-text-tertiary">Calendar events are published to your configured relays.</p>
           <div className="mt-3 rounded-[12px] border border-border bg-pill-subtle px-4 py-3 text-[12px] text-text-secondary">
@@ -86,7 +86,7 @@ export default function CalendarSettingsPage() {
           </div>
         </section>
 
-        <section className="rounded-[14px] border border-border bg-[#10151D] p-5">
+        <section className="rounded-[14px] border border-border bg-sidebar p-5">
           <p className="text-[12px] font-semibold text-text-near-white">Reminders</p>
           <p className="mt-1 text-[11px] text-text-tertiary">Default reminder for new events.</p>
           <div className="mt-3 rounded-[12px] border border-border bg-pill-subtle px-4 py-3 text-[12px] text-text-secondary">
@@ -94,7 +94,7 @@ export default function CalendarSettingsPage() {
           </div>
         </section>
 
-        <section className="rounded-[14px] border border-border bg-[#10151D] p-5">
+        <section className="rounded-[14px] border border-border bg-sidebar p-5">
           <p className="text-[12px] font-semibold text-text-near-white">Calendar visibility</p>
           <div className="mt-3 space-y-2">
             {calendars.map((calendar) => (

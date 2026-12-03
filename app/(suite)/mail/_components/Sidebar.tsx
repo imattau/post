@@ -55,7 +55,7 @@ export default function Sidebar({
   ] as const;
 
   return (
-    <div className="bg-sidebar flex flex-col min-h-0 pl-6 pr-4 pt-[25px] pb-4 gap-1 overflow-y-auto">
+    <div className="bg-sidebar flex flex-col min-h-0 min-w-0 pl-4 pr-3 lg:pl-6 lg:pr-4 pt-[25px] pb-4 gap-1 overflow-y-auto">
       <div className="mb-[10px]">
         <h1 className="text-text-near-white text-[21px] font-semibold">N Mail</h1>
         <p className="text-text-secondary text-[11px] mt-[5px]">Private messaging for Nostr</p>
@@ -63,7 +63,7 @@ export default function Sidebar({
 
       <Link
         href="/mail/inbox?compose=true"
-        className="w-[200px] h-12 bg-brand rounded-pill flex items-center gap-[15px] pl-4 no-underline hover:brightness-110 active:scale-[0.97] transition-all duration-150"
+        className="w-full h-12 bg-brand rounded-pill flex items-center gap-[15px] pl-4 no-underline hover:brightness-110 active:scale-[0.97] transition-all duration-150"
       >
         <SquarePen size={21} className="text-white" />
         <span className="text-white text-[14px] font-semibold">Compose</span>
@@ -76,7 +76,7 @@ export default function Sidebar({
             <Link
               key={item.label}
               href={item.href}
-              className={`-ml-2 flex h-[38px] w-[216px] items-center gap-3 rounded-[10px] pl-4 pr-3 no-underline transition-all duration-150 ${
+              className={`flex h-[38px] w-full items-center gap-3 rounded-[10px] pl-3 pr-3 no-underline transition-all duration-150 ${
                 isActive
                   ? "bg-surface-active text-white"
                   : "text-text-secondary hover:text-text-near-white hover:brightness-110"
@@ -161,16 +161,16 @@ export default function Sidebar({
       </div>
 
       <div className="flex-1" />
-      <div className="-ml-2 mb-6 h-[142px] w-[216px] border border-border rounded-pill bg-dock p-4">
+      <div className="mb-6 w-full border border-border rounded-pill bg-dock p-4">
         <p className="text-[12px] font-semibold text-white">Network</p>
         <div className="flex items-center gap-1.5 mt-1">
-          <div className={`w-2 h-2 rounded-full ${connectedCount > 0 ? "bg-ok" : "bg-danger"}`} />
-          <span className="text-[12px] text-text-secondary">
+          <div className={`w-2 h-2 rounded-full shrink-0 ${connectedCount > 0 ? "bg-ok" : "bg-danger"}`} />
+          <span className="text-[12px] text-text-secondary truncate">
             {connectedCount}/{totalCount} relays connected
           </span>
         </div>
         <p className="text-[11px] text-text-tertiary mt-1">Delivery health</p>
-        <div className="w-[184px] h-[6px] bg-pill-subtle rounded-progress mt-1">
+        <div className="w-full h-[6px] bg-pill-subtle rounded-progress mt-1">
           <div className="h-full bg-ok rounded-progress" style={{ width: `${healthPercent}%` }} />
         </div>
         <p className="text-[10px] text-text-tertiary mt-1">

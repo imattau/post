@@ -37,7 +37,7 @@ export default function ExistingKeyPage() {
         Enter an nsec only when another signing method is unavailable.
       </p>
 
-      <div className="mt-[38px] w-[624px] h-[112px] rounded-[14px] bg-sidebar border border-danger p-5">
+      <div className="mt-[38px] w-full max-w-[624px] min-h-[112px] rounded-[14px] bg-sidebar border border-danger p-5">
         <div className="flex items-start gap-3">
           <div className="w-[10px] h-[10px] rounded-full bg-danger mt-1 shrink-0" />
           <div>
@@ -58,7 +58,7 @@ export default function ExistingKeyPage() {
           value={nsec}
           onChange={(e) => setNsec(e.target.value)}
           placeholder="nsec1••••••••••••••••••••••••"
-          className="w-[624px] h-[56px] rounded-[12px] bg-sidebar border border-border px-5 text-[12px] text-text-near-white outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="w-full max-w-[624px] h-[56px] rounded-[12px] bg-sidebar border border-border px-5 text-[12px] text-text-near-white outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           onKeyDown={(e) => e.key === "Enter" && handleUnlock()}
         />
         <button
@@ -76,12 +76,12 @@ export default function ExistingKeyPage() {
       <button
         onClick={handleUnlock}
         disabled={!nsec.trim() || importing}
-        className="mt-4 w-[624px] h-[50px] rounded-[13px] bg-brand text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-110 transition-all"
+        className="mt-4 w-full max-w-[624px] h-[50px] rounded-[13px] bg-brand text-white text-[13px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-110 transition-all"
       >
         {importing ? "Importing..." : "Unlock identity"}
       </button>
 
-      <div className="mt-[38px] w-[624px] h-[170px] rounded-[14px] bg-sidebar border border-border p-5">
+      <div className="mt-[38px] w-full max-w-[624px] min-h-[170px] rounded-[14px] bg-sidebar border border-border p-5">
         <p className="text-[12px] font-semibold text-text-primary">Local handling</p>
         <div className="mt-4 text-[11px] text-text-secondary space-y-1 max-w-[550px]">
           <p>• Encrypted before local storage</p>

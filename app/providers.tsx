@@ -51,7 +51,11 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!identity || booted.current) return;
+    if (!identity) {
+      booted.current = false;
+      return;
+    }
+    if (booted.current) return;
     booted.current = true;
 
     (async () => {
@@ -61,9 +65,6 @@ export default function Providers({ children }: { children: React.ReactNode }) {
 
       const downloadMetadata = settings["download-profile-metadata"] ?? true;
 
-      if (downloadMetadata) {
-        useIdentityStore.getState().refreshProfile();
-      }
       await useRelaysStore.getState().loadRelayConfigs();
       await loadCachedMessages();
       await useMailboxStore.getState().refreshUnreadCounts();
@@ -73,6 +74,10 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         await useRelaysStore.getState().loadRelayListFromNostr(identity.pubkey);
         useRelaysStore.getState().disconnect();
         await connect();
+      }
+
+      if (downloadMetadata) {
+        useIdentityStore.getState().refreshProfile();
       }
 
       if (settings["use-nostr-blossom-list"]) {
@@ -85,9 +90,12 @@ export default function Providers({ children }: { children: React.ReactNode }) {
         useContactsStore.getState().fetchNostrContacts();
       }
 
-      // Downloads the embedding model on first run; runs in the background
-      // so it never blocks boot.
-      reembedIfNeeded().catch((err) => console.error("Failed to re-embed for new embedding model:", err));
+      // Downloads/loads the embedding model in a background worker after boot
+      // settles so it never competes with login, relay sync, or UI rendering.
+      setTimeout(() => {
+        if (!booted.current) return;
+        reembedIfNeeded().catch((err) => console.error("Failed to re-embed for new embedding model:", err));
+      }, 5000);
     })();
   }, [identity]);
 

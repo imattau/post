@@ -43,6 +43,7 @@ interface ComposeState {
   scheduleSend: (at: number) => Promise<void>;
   autosave: () => Promise<void>;
   listDrafts: () => Promise<Draft[]>;
+  dispatchScheduledDrafts: () => Promise<void>;
   discard: () => void;
   resetDraft: () => void;
   returnToComposing: () => void;
@@ -193,6 +194,17 @@ export const useComposeStore = create<ComposeState>()(immer((set, get) => ({
 
       if (draft.to.length === 0 && draft.cc.length === 0) throw new Error("Cannot send message");
 
+      const sigSetting = useSettingsStore.getState().values["default-signature"];
+      let bodyWithSig = draft.body;
+      if (sigSetting === "custom" && typeof window !== "undefined") {
+        try {
+          const customSig = localStorage.getItem("post-custom-signature")?.trim();
+          if (customSig && !bodyWithSig.includes(customSig)) {
+            bodyWithSig = `${bodyWithSig}\n\n--\n${customSig}`;
+          }
+        } catch {}
+      }
+
       const pool = useRelaysStore.getState().pool;
       if (!pool) throw new Error("Cannot send message");
 
@@ -252,7 +264,7 @@ export const useComposeStore = create<ComposeState>()(immer((set, get) => ({
           kind,
           pubkey: identity!.pubkey,
           recipientPubkey,
-          content: draft.body,
+          content: bodyWithSig,
           raw: "",
           createdAt: now,
           tags: [
@@ -261,7 +273,7 @@ export const useComposeStore = create<ComposeState>()(immer((set, get) => ({
             ...(draft.conversationId ? [["conversation", draft.conversationId]] : []),
           ],
           subject: draft.subject || "(no subject)",
-          preview: draft.body.replace(/\n/g, " ").slice(0, 120),
+          preview: bodyWithSig.replace(/\n/g, " ").slice(0, 120),
           read: true,
           starred: false,
           archived: false,
@@ -299,7 +311,7 @@ export const useComposeStore = create<ComposeState>()(immer((set, get) => ({
         }
         const result = await sendMessage(pool, senderKey, {
           to: groupInbox.pubkey,
-          content: draft.body,
+          content: bodyWithSig,
           subject: draft.subject || undefined,
           attachments: attachments.length > 0 ? attachments : undefined,
           replyTo: draft.replyTo ?? undefined,
@@ -317,7 +329,7 @@ export const useComposeStore = create<ComposeState>()(immer((set, get) => ({
         for (const recipient of toCcRecipients) {
           const result = await sendMessage(pool, senderKey, {
             to: recipient.pubkey,
-            content: draft.body,
+            content: bodyWithSig,
             subject: draft.subject || undefined,
             attachments: attachments.length > 0 ? attachments : undefined,
             replyTo: draft.replyTo ?? undefined,
@@ -378,6 +390,20 @@ export const useComposeStore = create<ComposeState>()(immer((set, get) => ({
 
   async listDrafts() {
     return getNodesOrdered<any>('draft', 'updatedAt');
+  },
+
+  async dispatchScheduledDrafts() {
+    const drafts = await get().listDrafts();
+    const now = Date.now();
+    for (const draft of drafts) {
+      if (draft.scheduledFor && draft.scheduledFor <= now && draft.to.length > 0) {
+        const ok = await get().sendDirect(draft.to, draft.subject, draft.body, draft.replyTo);
+        if (ok) {
+          await deleteNode(draft.id);
+          set((state) => { state.draftVersion += 1; });
+        }
+      }
+    }
   },
 
   discard: () => {

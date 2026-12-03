@@ -26,10 +26,12 @@ function ConversationRow({
   group,
   selected,
   onClick,
+  onSelect,
 }: {
   group: ConversationGroup;
   selected: boolean;
-  onClick: () => void;
+  onClick?: () => void;
+  onSelect?: (id: string) => void;
 }) {
   const { messages } = group;
   const latest = messages.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
@@ -38,7 +40,7 @@ function ConversationRow({
 
   return (
     <div
-      onClick={onClick}
+      onClick={() => (onSelect ? onSelect(group.messages[0].id) : onClick?.())}
       className={`flex gap-4 px-4 py-4 my-[4px] border border-border rounded-pill bg-sidebar cursor-pointer transition-all duration-150 min-h-[104px] ${
         selected
           ? "ring-1 ring-brand"

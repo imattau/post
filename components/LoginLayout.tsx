@@ -5,8 +5,8 @@ import AppFeatureCard from "@/components/login/AppFeatureCard";
 
 export default function LoginLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-dvh">
-      <div className="w-[576px] shrink-0 bg-dock p-7 flex flex-col">
+    <div className="flex h-dvh w-full overflow-hidden">
+      <div className="hidden md:flex md:w-[340px] lg:w-[440px] xl:w-[576px] shrink-0 bg-dock p-6 xl:p-7 flex-col overflow-y-auto">
         <div className="flex items-center gap-3 mb-8">
           <div className="flex items-center justify-center w-[44px] h-[44px] rounded-[14px] bg-brand shrink-0">
             <span className="font-bold text-[18px] text-white">N</span>
@@ -31,7 +31,7 @@ export default function LoginLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <div className="flex-1 bg-canvas overflow-y-auto">
+      <div className="flex-1 min-w-0 bg-canvas overflow-y-auto px-4 md:px-0">
         {children}
       </div>
     </div>

@@ -18,11 +18,11 @@ export const SETTING_DEFAULTS = {
   "reply-same-format": true,
   "quote-original-post": false,
   // Post > Compose & replies
-  "default-signature": "none",
+  "default-signature": "none" as string,
   // Post > Reading
   "show-images-inline": true,
   "mark-read-scroll": true,
-  "conversation-view": false,
+  "conversation-view": true as boolean,
   // Drive > Uploads
   "encrypt-private-uploads": true,
   "background-uploads": true,

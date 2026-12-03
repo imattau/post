@@ -2,6 +2,21 @@ import type { RelayPool } from "./relays";
 import type { Profile, Contact } from "./types";
 import { subscribeSingle, subscribeAccumulate } from "./utils/timeout";
 
+function normalizeProfile(raw: any): Profile {
+  return {
+    ...raw,
+    name: raw?.name || "",
+    displayName: raw?.displayName || raw?.display_name || "",
+    about: raw?.about || "",
+    picture: raw?.picture || "",
+    banner: raw?.banner || "",
+    website: raw?.website || "",
+    nip05: raw?.nip05 || "",
+    lud06: raw?.lud06 || "",
+    lud16: raw?.lud16 || "",
+  };
+}
+
 export async function fetchProfile(
   pool: RelayPool,
   pubkey: string
@@ -11,7 +26,7 @@ export async function fetchProfile(
     [{ kinds: [0], authors: [pubkey], limit: 1 }],
     (event) => {
       try {
-        return JSON.parse(event.content) as Profile;
+        return normalizeProfile(JSON.parse(event.content));
       } catch {
         return null;
       }
@@ -46,7 +61,7 @@ export async function searchProfiles(
         acc.push({
           pubkey: event.pubkey,
           npub: "",
-          name: metadata.name || metadata.displayName || "",
+          name: metadata.name || metadata.displayName || metadata.display_name || "",
           about: metadata.about || "",
           picture: metadata.picture || "",
           nip05: metadata.nip05 || "",
@@ -84,20 +99,24 @@ export async function batchFetchProfiles(
   pool: RelayPool,
   pubkeys: string[]
 ): Promise<Map<string, Profile>> {
-  const entries = await subscribeAccumulate<{ pubkey: string; profile: Profile }>(
+  const entries = await subscribeAccumulate<{ pubkey: string; createdAt: number; profile: Profile }>(
     pool,
-    [{ kinds: [0], authors: pubkeys, limit: pubkeys.length }],
+    [{ kinds: [0], authors: pubkeys, limit: Math.max(pubkeys.length * 2, 50) }],
     (event, acc) => {
       try {
-        const metadata = JSON.parse(event.content) as Profile;
-        acc.push({ pubkey: event.pubkey, profile: metadata });
+        const metadata = normalizeProfile(JSON.parse(event.content));
+        acc.push({ pubkey: event.pubkey, createdAt: event.created_at ?? 0, profile: metadata });
       } catch { /* skip */ }
     },
     5000
   );
   const map = new Map<string, Profile>();
-  for (const { pubkey, profile } of entries) {
-    map.set(pubkey, profile);
+  const latestTs = new Map<string, number>();
+  for (const { pubkey, createdAt, profile } of entries) {
+    if ((latestTs.get(pubkey) ?? -1) <= createdAt) {
+      latestTs.set(pubkey, createdAt);
+      map.set(pubkey, profile);
+    }
   }
   return map;
 }

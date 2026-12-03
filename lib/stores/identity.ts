@@ -11,6 +11,19 @@ import { isTauri, createTauriKeyStore } from "@/lib/tauri";
 
 const LAST_METHOD_KEY = "nostr-last-method";
 const NIP46_URI_KEY = "nostr-nip46-uri";
+const NIP46_SESSION_KEY = "nostr-nip46-session";
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) {
+    bytes[i / 2] = parseInt(hex.slice(i, i + 2), 16);
+  }
+  return bytes;
+}
 
 export interface Nip07Signer {
   getPublicKey(): Promise<string>;
@@ -44,14 +57,19 @@ interface IdentityState {
   isNewUser: boolean;
   passkeySigner: PasskeySignerWrapper | null;
   passkeySecretKey: string | null;
-  nip46Signer: { getPublicKey(): Promise<string>; signEvent(e: any): Promise<{ sig: string }>; nip44Encrypt(to: string, content: string): Promise<string> } | null;
+  nip46Signer: {
+    getPublicKey(): Promise<string>;
+    signEvent(e: any): Promise<{ sig: string }>;
+    nip44Encrypt(to: string, content: string): Promise<string>;
+    nip44Decrypt(from: string, content: string): Promise<string>;
+  } | null;
   needsPasskeyReauth: boolean;
   setIdentity: (identity: Identity) => void;
   createOrImport: (nsec?: string, storeNsec?: boolean) => Promise<Identity>;
   connectNip07: () => Promise<Identity>;
   createPasskeyIdentity: () => Promise<Identity>;
   unlockPasskeyIdentity: () => Promise<Identity>;
-  connectNip46: (uri: string) => Promise<Identity>;
+  connectNip46: (uri: string, clientSecretKey?: Uint8Array, signal?: AbortSignal) => Promise<Identity>;
   bootstrap: () => Promise<void>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
@@ -200,12 +218,49 @@ export const useIdentityStore = create<IdentityState>((set, get) => ({
     return identity;
   },
 
-  async connectNip46(uri: string): Promise<Identity> {
-    const { BunkerSigner } = await import("nostr-tools/nip46");
+  async connectNip46(uri: string, clientSecretKey?: Uint8Array, signal?: AbortSignal): Promise<Identity> {
+    const { BunkerSigner, parseBunkerInput } = await import("nostr-tools/nip46");
     const { generateSecretKey } = await import("nostr-tools/pure");
 
-    const clientSecretKey = generateSecretKey();
-    const signer = await BunkerSigner.fromURI(clientSecretKey, uri);
+    const sk = clientSecretKey ?? generateSecretKey();
+    let signer;
+    if (uri.startsWith("nostrconnect://")) {
+      const fromUriPromise = BunkerSigner.fromURI(sk, uri, {}, 300_000);
+      if (signal) {
+        signer = await new Promise<Awaited<ReturnType<typeof BunkerSigner.fromURI>>>((resolve, reject) => {
+          if (signal.aborted) {
+            reject(new DOMException("Aborted", "AbortError"));
+            return;
+          }
+          const onAbort = () => reject(new DOMException("Aborted", "AbortError"));
+          signal.addEventListener("abort", onAbort, { once: true });
+          fromUriPromise.then(
+            (s) => {
+              signal.removeEventListener("abort", onAbort);
+              if (signal.aborted) {
+                void s.close();
+                reject(new DOMException("Aborted", "AbortError"));
+              } else {
+                resolve(s);
+              }
+            },
+            (err) => {
+              signal.removeEventListener("abort", onAbort);
+              reject(err);
+            },
+          );
+        });
+      } else {
+        signer = await fromUriPromise;
+      }
+    } else {
+      const bp = await parseBunkerInput(uri);
+      if (!bp) {
+        throw new Error("Invalid bunker or nostrconnect URI");
+      }
+      signer = BunkerSigner.fromBunker(sk, bp);
+      await signer.connect();
+    }
     const pubkey = await signer.getPublicKey();
     const npub = npubEncode(pubkey);
 
@@ -222,14 +277,20 @@ export const useIdentityStore = create<IdentityState>((set, get) => ({
       getPublicKey: () => signer.getPublicKey(),
       signEvent: (e) => signer.signEvent(e),
       nip44Encrypt: (to: string, content: string) => signer.nip44Encrypt(to, content),
+      nip44Decrypt: (from: string, content: string) => signer.nip44Decrypt(from, content),
     };
 
-    const keyStore = getKeyStore();
-    keyStore.save(identity);
     try {
       localStorage.setItem(LAST_METHOD_KEY, "nip46");
-      localStorage.setItem(NIP46_URI_KEY, uri);
+      localStorage.setItem(NIP46_SESSION_KEY, JSON.stringify({ bp: signer.bp, clientSecretKey: bytesToHex(sk) }));
+      if (!uri.startsWith("nostrconnect://")) {
+        localStorage.setItem(NIP46_URI_KEY, uri);
+      } else {
+        localStorage.removeItem(NIP46_URI_KEY);
+      }
     } catch {}
+    const keyStore = getKeyStore();
+    keyStore.save(identity);
     set({ identity, keyStore, usingNip07: false, usingNip46: true, usingPasskey: false, passkeySigner: null, passkeySecretKey: null, nip46Signer, needsPasskeyReauth: false, isNewUser: false });
     return identity;
   },
@@ -244,29 +305,49 @@ export const useIdentityStore = create<IdentityState>((set, get) => ({
     if (lastMethod === "nip07" && typeof window !== "undefined" && window.nostr) {
       set({ identity, keyStore, usingNip07: true, usingNip46: false, passkeySigner: null, passkeySecretKey: null, nip46Signer: null, needsPasskeyReauth: false });
     } else if (lastMethod === "nip46") {
+      const sessionRaw = (() => { try { return localStorage.getItem(NIP46_SESSION_KEY); } catch { return null; } })();
       const uri = (() => { try { return localStorage.getItem(NIP46_URI_KEY); } catch { return null; } })();
-      if (uri) {
+      if (sessionRaw) {
         try {
           const { BunkerSigner } = await import("nostr-tools/nip46");
+          const session = JSON.parse(sessionRaw) as { bp: Parameters<typeof BunkerSigner.fromBunker>[1]; clientSecretKey: string };
+          const signer = BunkerSigner.fromBunker(hexToBytes(session.clientSecretKey), session.bp);
+          const nip46Signer: IdentityState["nip46Signer"] = {
+            getPublicKey: () => signer.getPublicKey(),
+            signEvent: (e) => signer.signEvent(e),
+            nip44Encrypt: (to: string, content: string) => signer.nip44Encrypt(to, content),
+            nip44Decrypt: (from: string, content: string) => signer.nip44Decrypt(from, content),
+          };
+          set({ identity, keyStore, usingNip07: false, usingNip46: true, usingPasskey: false, passkeySigner: null, passkeySecretKey: null, nip46Signer, needsPasskeyReauth: false });
+          void signer.connect().catch(() => {});
+        } catch {
+          get().logout();
+        }
+      } else if (uri && !uri.startsWith("nostrconnect://")) {
+        try {
+          const { BunkerSigner, parseBunkerInput } = await import("nostr-tools/nip46");
           const { generateSecretKey } = await import("nostr-tools/pure");
           const clientSecretKey = generateSecretKey();
-          const signer = await BunkerSigner.fromURI(clientSecretKey, uri);
-          const pubkey = await signer.getPublicKey();
-          if (pubkey === identity.pubkey) {
-            const nip46Signer: IdentityState["nip46Signer"] = {
-              getPublicKey: () => signer.getPublicKey(),
-              signEvent: (e) => signer.signEvent(e),
-              nip44Encrypt: (to: string, content: string) => signer.nip44Encrypt(to, content),
-            };
-            set({ identity, keyStore, usingNip07: false, usingNip46: true, usingPasskey: false, passkeySigner: null, passkeySecretKey: null, nip46Signer, needsPasskeyReauth: false });
-          } else {
-            set({ identity, keyStore, usingNip46: false, passkeySigner: null, passkeySecretKey: null, nip46Signer: null, needsPasskeyReauth: false });
-          }
+          const bp = await parseBunkerInput(uri);
+          if (!bp) throw new Error("Invalid bunker URI");
+          const signer = BunkerSigner.fromBunker(clientSecretKey, bp);
+          const nip46Signer: IdentityState["nip46Signer"] = {
+            getPublicKey: () => signer.getPublicKey(),
+            signEvent: (e) => signer.signEvent(e),
+            nip44Encrypt: (to: string, content: string) => signer.nip44Encrypt(to, content),
+            nip44Decrypt: (from: string, content: string) => signer.nip44Decrypt(from, content),
+          };
+          try {
+            localStorage.setItem(NIP46_SESSION_KEY, JSON.stringify({ bp: signer.bp, clientSecretKey: bytesToHex(clientSecretKey) }));
+          } catch {}
+          set({ identity, keyStore, usingNip07: false, usingNip46: true, usingPasskey: false, passkeySigner: null, passkeySecretKey: null, nip46Signer, needsPasskeyReauth: false });
+          void signer.connect().catch(() => {});
         } catch {
-          set({ identity, keyStore, usingNip46: false, passkeySigner: null, passkeySecretKey: null, nip46Signer: null, needsPasskeyReauth: false });
+          get().logout();
         }
       } else {
-        set({ identity, keyStore, usingNip46: false, passkeySigner: null, passkeySecretKey: null, nip46Signer: null, needsPasskeyReauth: false });
+        // One-time nostrconnect:// QR URI cannot be reused across restarts without NIP46_SESSION_KEY
+        get().logout();
       }
     } else if (lastMethod === "passkey") {
       set({ identity, keyStore, usingNip46: false, passkeySigner: null, passkeySecretKey: null, nip46Signer: null, needsPasskeyReauth: true });
@@ -283,6 +364,7 @@ export const useIdentityStore = create<IdentityState>((set, get) => ({
       localStorage.removeItem(PASSKEY_RECORD_KEY);
       localStorage.removeItem(LAST_METHOD_KEY);
       localStorage.removeItem(NIP46_URI_KEY);
+      localStorage.removeItem(NIP46_SESSION_KEY);
     } catch {}
     set({ identity: null, keyStore: null, usingNip07: false, usingNip46: false, usingPasskey: false, passkeySigner: null, passkeySecretKey: null, nip46Signer: null, needsPasskeyReauth: false, isNewUser: false });
   },
@@ -408,12 +490,35 @@ export const useIdentityStore = create<IdentityState>((set, get) => ({
       return {
         getPublicKey: async () => nip46Signer.getPublicKey(),
         signEvent: async (event: any) => nip46Signer.signEvent(event),
+        nip44: {
+          encrypt: async (pubkey: string, plaintext: string) => nip46Signer.nip44Encrypt(pubkey, plaintext),
+          decrypt: async (pubkey: string, ciphertext: string) => nip46Signer.nip44Decrypt(pubkey, ciphertext),
+        },
       } as Nip07Signer;
     }
     if (usingPasskey && passkeySigner) {
+      const passkeySkB64 = get().passkeySecretKey;
       return {
         getPublicKey: async () => identity?.pubkey ?? "",
         signEvent: async (event: any) => passkeySigner.signEvent(event),
+        ...(passkeySkB64 ? {
+          nip44: {
+            encrypt: async (pubkey: string, plaintext: string) => {
+              const { nip44 } = await import("nostr-tools");
+              const bin = atob(passkeySkB64);
+              const sk = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) sk[i] = bin.charCodeAt(i);
+              return nip44.v2.encrypt(plaintext, nip44.v2.utils.getConversationKey(sk, pubkey));
+            },
+            decrypt: async (pubkey: string, ciphertext: string) => {
+              const { nip44 } = await import("nostr-tools");
+              const bin = atob(passkeySkB64);
+              const sk = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) sk[i] = bin.charCodeAt(i);
+              return nip44.v2.decrypt(ciphertext, nip44.v2.utils.getConversationKey(sk, pubkey));
+            },
+          },
+        } : {}),
       } as Nip07Signer;
     }
     return null;

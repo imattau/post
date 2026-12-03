@@ -130,7 +130,7 @@ export default function DrivePreview({
             })}
           />
           <DetailRow label="Storage" value={sharedWith.length > 0 ? `${sharedWith.length} replicas` : "1 provider"} />
-          <DetailRow label="Access" value={file.trashed ? "In trash" : file.storedInDrive ? "Private" : "Shared"} />
+          <DetailRow label="Access" value={file.trashed ? "In trash" : sharedWith.length > 0 ? "Shared" : file.storedInDrive ? "Private" : "Shared"} />
         </div>
       </div>
 

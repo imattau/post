@@ -18,6 +18,7 @@ export default function FilePreview({ file, identity }: FilePreviewProps) {
 
   useEffect(() => {
     let cancelled = false;
+    let objectUrl: string | null = null;
 
     async function load() {
       setLoading(true);
@@ -27,8 +28,8 @@ export default function FilePreview({ file, identity }: FilePreviewProps) {
         if (file.encryptedBlob && file.encryption && identity?.nsec) {
           const plaintext = await decryptDriveBlob({ ciphertext: file.encryptedBlob, metadata: file.encryption }, identity);
           if (cancelled) return;
-          const url = URL.createObjectURL(plaintext);
-          setBlobUrl(url);
+          objectUrl = URL.createObjectURL(plaintext);
+          setBlobUrl(objectUrl);
         } else if (file.blobUrl) {
           setBlobUrl(file.blobUrl);
         } else {
@@ -42,8 +43,13 @@ export default function FilePreview({ file, identity }: FilePreviewProps) {
     }
 
     void load();
-    return () => { cancelled = true; if (blobUrl && blobUrl.startsWith("blob:")) URL.revokeObjectURL(blobUrl); };
-  }, [file.id]);
+    return () => {
+      cancelled = true;
+      if (objectUrl && objectUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [file.id, file.encryptedBlob, file.encryption, file.blobUrl, identity]);
 
   if (loading) {
     return (

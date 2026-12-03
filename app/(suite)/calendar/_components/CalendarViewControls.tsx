@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { MenuRoot, MenuTrigger, MenuPopup, MenuItem } from "@/components/ui/menu";
 
 export type CalendarView = "month" | "week" | "agenda";
 
@@ -30,6 +32,7 @@ export default function CalendarViewControls({
   onNext?: () => void;
   showMore?: boolean;
 }) {
+  const router = useRouter();
   return (
     <div className="flex items-center gap-2">
       {onToday && (
@@ -66,9 +69,16 @@ export default function CalendarViewControls({
       </div>
 
       {showMore && (
-        <Button variant="outline" size="icon" aria-label="More actions">
-          ⋮
-        </Button>
+        <MenuRoot>
+          <MenuTrigger className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-transparent text-text-secondary hover:text-text-near-white cursor-pointer" aria-label="More actions">
+            ⋮
+          </MenuTrigger>
+          <MenuPopup>
+            <MenuItem onClick={() => router.push("/calendar/invitations")}>Invitations</MenuItem>
+            <MenuItem onClick={() => router.push("/calendar/shared")}>Shared calendars</MenuItem>
+            <MenuItem onClick={() => router.push("/calendar/settings")}>Calendar settings</MenuItem>
+          </MenuPopup>
+        </MenuRoot>
       )}
     </div>
   );

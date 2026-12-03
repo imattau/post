@@ -9,6 +9,7 @@ export const DEFAULT_RELAYS: RelayConfig[] = [
   { url: "wss://nos.lol", read: true, write: true },
   { url: "wss://relay.snort.social", read: true, write: true },
   { url: "wss://purplepag.es", read: true, write: false },
+  { url: "wss://relay.ditto.pub", read: true, write: true },
 ];
 
 export interface RelayPool {

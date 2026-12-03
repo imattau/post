@@ -9,6 +9,8 @@ export default function IdentityDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const identity = useIdentityStore((s) => s.identity);
   const usingNip07 = useIdentityStore((s) => s.usingNip07);
+  const usingNip46 = useIdentityStore((s) => s.usingNip46);
+  const usingPasskey = useIdentityStore((s) => s.usingPasskey);
   const logout = useIdentityStore((s) => s.logout);
   const [copied, setCopied] = useState(false);
 
@@ -61,11 +63,17 @@ export default function IdentityDialog({ onClose }: { onClose: () => void }) {
               <div>
                 <p className="text-[11px] font-medium text-text-tertiary mb-1">Auth Method</p>
                 <p className="text-[13px] text-text-modal">
-                  {usingNip07 ? "NIP-07 Browser Extension" : "Local Key Store"}
+                  {usingNip46
+                    ? "NIP-46 Remote Signer"
+                    : usingNip07
+                      ? "NIP-07 Browser Extension"
+                      : usingPasskey
+                        ? "Passkey"
+                        : "Local Key Store"}
                 </p>
               </div>
 
-              {identity?.nsec && !usingNip07 && (
+              {identity?.nsec && !usingNip07 && !usingNip46 && !usingPasskey && (
                 <div>
                   <p className="text-[11px] font-medium text-text-tertiary mb-1">Private Key (nsec)</p>
                   <div className="flex gap-2">
@@ -90,9 +98,13 @@ export default function IdentityDialog({ onClose }: { onClose: () => void }) {
                 </div>
               )}
 
-              {usingNip07 && (
+              {(usingNip07 || usingNip46 || usingPasskey) && (
                 <p className="text-[12px] text-text-tertiary">
-                  Your nsec is managed by the browser extension. Post never has direct access to it.
+                  {usingNip46
+                    ? "Your nsec is managed by your remote signer. Post never has direct access to it."
+                    : usingPasskey
+                      ? "Your key is protected by your device passkey."
+                      : "Your nsec is managed by the browser extension. Post never has direct access to it."}
                 </p>
               )}
             </div>

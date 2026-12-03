@@ -27,7 +27,7 @@ async function getExtractor(): Promise<FeatureExtractor> {
           mjs: "/ort/ort-wasm-simd-threaded.asyncify.mjs",
         };
         env.backends.onnx.wasm.numThreads = 1;
-        env.backends.onnx.wasm.proxy = false;
+        env.backends.onnx.wasm.proxy = typeof Worker !== "undefined";
       }
 
       return pipeline("feature-extraction", MODEL_ID) as unknown as Promise<FeatureExtractor>;

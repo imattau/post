@@ -35,7 +35,7 @@ export default function CalendarPageFrame({
           <div className="min-h-0 flex-1">{children}</div>
         </main>
         {rightRail && (
-          <aside className="flex min-h-0 w-[352px] flex-col overflow-y-auto border-l border-border bg-canvas px-6 pb-5 pt-[24px]">
+          <aside className="hidden xl:flex min-h-0 w-[352px] shrink-0 flex-col overflow-y-auto border-l border-border bg-canvas px-6 pb-5 pt-[24px]">
             {rightRail}
           </aside>
         )}

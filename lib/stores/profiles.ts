@@ -3,6 +3,27 @@ import { fetchProfile as fetchProfileFromCore, batchFetchProfiles as batchFetchP
 import { useRelaysStore } from "@/lib/stores/relays";
 import type { Profile } from "@post/nostr-core";
 
+const PROFILES_CACHE_KEY = "nostr-profiles-cache";
+
+function loadCachedProfiles(): Record<string, Profile> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(PROFILES_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCachedProfiles(byPubkey: Record<string, Profile>): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(PROFILES_CACHE_KEY, JSON.stringify(byPubkey));
+  } catch {}
+}
+
 interface ProfilesState {
   byPubkey: Record<string, Profile>;
   fetchProfile: (pubkey: string) => Promise<Profile | null>;
@@ -10,7 +31,7 @@ interface ProfilesState {
 }
 
 export const useProfilesStore = create<ProfilesState>((set, get) => ({
-  byPubkey: {},
+  byPubkey: loadCachedProfiles(),
 
   async fetchProfile(pubkey: string) {
     const cached = get().byPubkey[pubkey];
@@ -21,7 +42,11 @@ export const useProfilesStore = create<ProfilesState>((set, get) => ({
 
     const profile = await fetchProfileFromCore(pool, pubkey);
     if (profile) {
-      set((state) => ({ byPubkey: { ...state.byPubkey, [pubkey]: profile } }));
+      set((state) => {
+        const next = { ...state.byPubkey, [pubkey]: profile };
+        saveCachedProfiles(next);
+        return { byPubkey: next };
+      });
     }
     return profile;
   },
@@ -35,9 +60,11 @@ export const useProfilesStore = create<ProfilesState>((set, get) => ({
 
     const resolved = await batchFetchProfilesFromCore(pool, uncached);
     if (resolved.size > 0) {
-      set((state) => ({
-        byPubkey: { ...state.byPubkey, ...Object.fromEntries(resolved) },
-      }));
+      set((state) => {
+        const next = { ...state.byPubkey, ...Object.fromEntries(resolved) };
+        saveCachedProfiles(next);
+        return { byPubkey: next };
+      });
     }
   },
 }));

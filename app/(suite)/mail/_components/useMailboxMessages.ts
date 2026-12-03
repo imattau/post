@@ -4,6 +4,7 @@ import { useProfilesStore } from "@/lib/stores/profiles";
 import { useComposeStore } from "@/lib/stores/compose";
 import { useIdentityStore } from "@/lib/stores/identity";
 import { useGroupsStore } from "@/lib/stores/groups";
+import { useRelaysStore } from "@/lib/stores/relays";
 import { useMemo, useEffect, useState, useRef } from "react";
 import { graph, EDGE } from "@/lib/db/poly";
 import type { MockMessage, MockContact } from "@/lib/mock/threads";
@@ -47,8 +48,11 @@ export function useMailboxMessages(mailbox: string): {
   const ids = useMessagesStore((s) => s.ids);
   const labels = useLabelsStore((s) => s.byId);
   const profiles = useProfilesStore((s) => s.byPubkey);
+  const groups = useGroupsStore((s) => s.byPubkey);
   const batchFetchProfiles = useProfilesStore((s) => s.batchFetchProfiles);
   const myPubkey = useIdentityStore((s) => s.identity?.pubkey ?? null);
+  const relayHealth = useRelaysStore((s) => s.healthPercent);
+  const relaysConnected = useRelaysStore((s) => s.connected);
 
   const draftVersion = useComposeStore((s) => s.draftVersion);
   const [draftMessages, setDraftMessages] = useState<MockMessage[]>([]);
@@ -63,20 +67,34 @@ export function useMailboxMessages(mailbox: string): {
     return () => { active = false; };
   }, [mailbox, draftVersion]);
 
-  const fetchedPubkeysRef = useRef<Set<string>>(new Set());
+  const inflightPubkeysRef = useRef<Set<string>>(new Set());
+  const lastAttemptRef = useRef<Map<string, number>>(new Map());
+  const prevHealthRef = useRef<number>(0);
 
   useEffect(() => {
-    if (ids.length > 0) {
-      const msgs = ids.map((id) => byId[id]).filter(Boolean);
-      const pubkeys = msgs.flatMap((m) => [m!.pubkey, m!.recipientPubkey]);
-      const unique = [...new Set(pubkeys)];
-      const uncached = unique.filter((pk) => !fetchedPubkeysRef.current.has(pk));
-      if (uncached.length > 0) {
-        for (const pk of uncached) fetchedPubkeysRef.current.add(pk);
-        batchFetchProfiles(uncached);
-      }
+    if (!relaysConnected || ids.length === 0) return;
+    if (relayHealth > prevHealthRef.current) {
+      lastAttemptRef.current.clear();
     }
-  }, [ids, batchFetchProfiles]);
+    prevHealthRef.current = relayHealth;
+
+    const now = Date.now();
+    const msgs = ids.map((id) => byId[id]).filter(Boolean);
+    const pubkeys = msgs.flatMap((m) => [m!.pubkey, m!.recipientPubkey]);
+    const unique = [...new Set(pubkeys)].filter((pk) => {
+      if (!pk || profiles[pk] || inflightPubkeysRef.current.has(pk)) return false;
+      const last = lastAttemptRef.current.get(pk) ?? 0;
+      return now - last > 30_000;
+    });
+    if (unique.length === 0) return;
+    for (const pk of unique) {
+      inflightPubkeysRef.current.add(pk);
+      lastAttemptRef.current.set(pk, now);
+    }
+    void batchFetchProfiles(unique).finally(() => {
+      for (const pk of unique) inflightPubkeysRef.current.delete(pk);
+    });
+  }, [ids, byId, profiles, relaysConnected, relayHealth, batchFetchProfiles]);
 
   return useMemo(() => {
     if (mailbox === "drafts") {
@@ -88,10 +106,7 @@ export function useMailboxMessages(mailbox: string): {
         .map((id) => byId[id])
         .filter((m): m is NonNullable<typeof m> => m != null)
         .filter((m) => {
-          const isGroupInbox = (pubkey: string) => {
-            const groups = useGroupsStore.getState().byPubkey;
-            return pubkey in groups;
-          };
+          const isGroupInbox = (pubkey: string) => pubkey in groups;
 
           switch (mailbox) {
             case "inbox":
@@ -112,7 +127,7 @@ export function useMailboxMessages(mailbox: string): {
         })
         .sort((a, b) => b.createdAt - a.createdAt);
 
-      const asMock = filtered.map((m) => realToMock(m, labels, profiles, myPubkey));
+      const asMock = filtered.map((m) => realToMock(m, labels, profiles, myPubkey, groups));
       return {
         messages: asMock,
         unreadCount: filtered.filter((m) => !m.read).length,
@@ -120,18 +135,18 @@ export function useMailboxMessages(mailbox: string): {
     }
 
     return { messages: [], unreadCount: 0 };
-  }, [byId, ids, labels, mailbox, profiles, draftMessages, myPubkey]);
+  }, [byId, ids, labels, mailbox, profiles, groups, draftMessages, myPubkey]);
 }
 
 export function realToMock(
   real: Message,
   labels: Record<string, { name: string }> = {},
   profiles: Record<string, Profile> = {},
-  myPubkey: string | null = null
+  myPubkey: string | null = null,
+  groups: Record<string, { members: Array<unknown> }> = useGroupsStore.getState().byPubkey
 ): MockMessage {
   const isSent = myPubkey !== null && real.pubkey === myPubkey;
   const targetPubkey = isSent ? (real.recipientPubkey ?? real.pubkey) : real.pubkey;
-  const groups = useGroupsStore.getState().byPubkey;
   const isGroupTarget = !!(targetPubkey in groups);
   const groupData = isGroupTarget ? groups[targetPubkey] : null;
   const profile = isGroupTarget ? null : profiles[targetPubkey];

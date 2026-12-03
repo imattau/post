@@ -58,7 +58,7 @@ export default function DriveFolderGrid({
       </div>
       {showNewFolderInput && (
         <div className="mt-3 flex items-center gap-2">
-          <input value={newFolderName} onChange={(e) => onNewFolderNameChange(e.target.value)}
+          <input value={newFolderName ?? ""} onChange={(e) => onNewFolderNameChange(e.target.value)}
             onKeyDown={onNewFolderKeyDown}
             placeholder="Folder name" autoFocus
             className="h-9 flex-1 rounded-pill border border-border bg-sidebar px-3 text-[12px] text-text-primary outline-none placeholder:text-text-placeholder" />
@@ -74,7 +74,7 @@ export default function DriveFolderGrid({
               {isRenaming ? (
                 <div className="flex flex-col gap-2">
                   <input
-                    value={renameFolderValue}
+                    value={renameFolderValue ?? ""}
                     onChange={(e) => onRenameValueChange(e.target.value)}
                     onKeyDown={onRenameKeyDown}
                     autoFocus

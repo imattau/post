@@ -73,7 +73,7 @@ export default function CalendarWeekPage() {
         </div>
       )}
       <div className="mt-5 overflow-hidden rounded-[16px] border border-border shadow-[0_18px_36px_rgba(0,0,0,0.22)]">
-        <div className="grid grid-cols-7 border-b border-border bg-[#121721] text-[11px] text-text-tertiary">
+        <div className="grid grid-cols-7 border-b border-border bg-sidebar text-[11px] text-text-tertiary">
           {days.map((day) => {
             const isWeekend = day.getDay() === 0 || day.getDay() === 6;
             return (
@@ -103,7 +103,7 @@ export default function CalendarWeekPage() {
                 }}
                 role="button"
                 tabIndex={0}
-                className={`min-h-[720px] bg-canvas p-3 ${isToday ? "bg-[#0F1420]" : ""} ${selected ? "ring-1 ring-brand/40" : ""} ${!showWeekends && isWeekend ? "hidden" : ""}`}
+                className={`min-h-[720px] bg-canvas p-3 ${isToday ? "bg-surface-active/30" : ""} ${selected ? "ring-1 ring-brand/40" : ""} ${!showWeekends && isWeekend ? "hidden" : ""}`}
               >
                 <div
                   className={`flex h-8 items-center justify-center rounded-full text-[11px] ${
@@ -119,7 +119,7 @@ export default function CalendarWeekPage() {
                     return (
                       <Link
                         key={event.id}
-                        href={`/calendar/events/${event.id}`}
+                        href={`/calendar?event=${event.id}`}
                         className="block no-underline"
                         onClick={() => selectEvent(event.id)}
                       >

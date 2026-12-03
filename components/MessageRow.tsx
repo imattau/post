@@ -9,20 +9,39 @@ function MessageRow({
   message,
   selected,
   onClick,
+  onSelect,
   batchMode = false,
   batchSelected = false,
   onBatchToggle,
+  onBatchSelect,
 }: {
   message: MockMessage;
   selected: boolean;
-  onClick: () => void;
+  onClick?: () => void;
+  onSelect?: (id: string) => void;
   batchMode?: boolean;
   batchSelected?: boolean;
   onBatchToggle?: () => void;
+  onBatchSelect?: (id: string) => void;
 }) {
+  const handleRowClick = () => {
+    if (batchMode) {
+      if (onBatchSelect) onBatchSelect(message.id);
+      else onBatchToggle?.();
+    } else if (onSelect) {
+      onSelect(message.id);
+    } else {
+      onClick?.();
+    }
+  };
+  const handleCheckClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onBatchSelect) onBatchSelect(message.id);
+    else onBatchToggle?.();
+  };
   return (
     <div
-      onClick={batchMode ? onBatchToggle : onClick}
+      onClick={handleRowClick}
       className={`flex gap-4 px-4 py-4 my-[4px] border border-border rounded-pill bg-sidebar cursor-pointer transition-all duration-150 min-h-[104px] ${
         selected || batchSelected
           ? "ring-1 ring-brand"
@@ -30,7 +49,7 @@ function MessageRow({
       }`}
     >
       {batchMode ? (
-        <div className="flex items-center flex-shrink-0" onClick={(e) => { e.stopPropagation(); onBatchToggle?.(); }}>
+        <div className="flex items-center flex-shrink-0" onClick={handleCheckClick}>
           <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors duration-150 cursor-pointer ${
             batchSelected ? "bg-brand border-brand" : "border-border"
           }`}>

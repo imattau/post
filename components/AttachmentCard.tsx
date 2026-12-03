@@ -6,6 +6,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { base64ToUint8Array } from "uint8array-extras";
 import { formatSize } from "@/lib/utils";
 import { useDriveStore } from "@/lib/stores/drive";
+import { toast } from "sonner";
 
 function isImage(mimeType: string) {
   return mimeType.startsWith("image/");
@@ -74,7 +75,10 @@ const AttachmentCard = memo(function AttachmentCard({
       const { createKeyStore } = await import("@post/nostr-core");
       const keyStore = createKeyStore();
       const identity = await keyStore.load();
-      if (!identity?.nsec) return;
+      if (!identity?.nsec) {
+        toast.error("Encrypted attachment preview requires a local nsec key");
+        return;
+      }
       const { decode } = await import("nostr-tools/nip19");
       const decoded = decode(identity.nsec);
       if (decoded.type !== "nsec") return;

@@ -55,20 +55,20 @@ export default function ReadingTopBar({
   );
 
   return (
-    <div className="flex h-[73px] items-center gap-3 border-b border-border px-6">
+    <div className="flex min-h-[73px] flex-wrap items-center gap-2 border-b border-border px-4 md:px-6 py-2">
       <button
         onClick={onBack}
         aria-label="Back"
-        className="text-text-secondary cursor-pointer hover:text-text-near-white transition-colors duration-150"
+        className="text-text-secondary cursor-pointer hover:text-text-near-white transition-colors duration-150 shrink-0"
       >
         <ArrowLeft size={20} />
       </button>
-      <div className="ml-1 flex gap-2">
+      <div className="ml-1 flex flex-wrap gap-2">
         {actions.map((action) => (
           <button
             key={action.label}
             onClick={action.onClick}
-            className="h-9 w-[82px] rounded-[10px] border border-border bg-sidebar text-[11px] font-medium text-text-secondary transition-all duration-150 hover:border-brand/50 cursor-pointer"
+            className="h-9 px-3 md:min-w-[74px] rounded-[10px] border border-border bg-sidebar text-[11px] font-medium text-text-secondary transition-all duration-150 hover:border-brand/50 cursor-pointer whitespace-nowrap"
           >
             {action.label}
           </button>
@@ -76,7 +76,7 @@ export default function ReadingTopBar({
       </div>
       <button
         onClick={onToggleRead}
-        className="h-9 w-[82px] rounded-[10px] border border-border bg-sidebar text-[11px] font-medium text-text-secondary transition-all duration-150 hover:border-brand/50 cursor-pointer"
+        className="h-9 px-3 md:min-w-[82px] rounded-[10px] border border-border bg-sidebar text-[11px] font-medium text-text-secondary transition-all duration-150 hover:border-brand/50 cursor-pointer whitespace-nowrap"
       >
         {read ? "Mark unread" : "Mark read"}
       </button>

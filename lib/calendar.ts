@@ -40,14 +40,17 @@ export function weekdayLabel(date: Date): string {
 }
 
 export function formatTimeRange(startAt: number, endAt: number): string {
+  if (!Number.isFinite(startAt) || !Number.isFinite(endAt)) return "";
   return `${format(new Date(startAt), "h:mm a")} to ${format(new Date(endAt), "h:mm a")}`;
 }
 
 export function formatMonthDay(date: Date): string {
+  if (Number.isNaN(date.getTime())) return "";
   return format(date, SHORT_DATE);
 }
 
 export function formatLongDate(date: Date): string {
+  if (Number.isNaN(date.getTime())) return "";
   return format(date, "EEEE, MMMM d");
 }
 
@@ -82,18 +85,12 @@ export function weekStartFromSetting(setting: string | undefined): number {
   return 1;
 }
 
-export function publishCalendarEvent(
+export async function publishCalendarEvent(
   event: CalendarEvent,
   calendarId: string,
   identity: { nsec: string | null; pubkey: string },
   pool: { publish: (evt: any) => Promise<Map<string, boolean>> },
 ): Promise<Map<string, boolean>> {
-  if (!identity.nsec) return Promise.reject(new Error("Cannot sign calendar event"));
-
-  const decoded = decode(identity.nsec);
-  if (decoded.type !== "nsec") return Promise.reject(new Error("Cannot sign calendar event"));
-  const sk = decoded.data;
-
   const tags: string[][] = [
     ["d", event.id],
     ["title", event.title],
@@ -116,21 +113,25 @@ export function publishCalendarEvent(
     content: event.description ?? "",
   };
 
-  const signed = finalizeEvent(eventTemplate, sk);
-  return pool.publish(signed);
+  if (identity.nsec) {
+    const decoded = decode(identity.nsec);
+    if (decoded.type !== "nsec") throw new Error("Cannot sign calendar event");
+    const signed = finalizeEvent(eventTemplate, decoded.data);
+    return pool.publish(signed);
+  }
+
+  const { useIdentityStore } = await import("@/lib/stores/identity");
+  const signer = useIdentityStore.getState().getSigner();
+  if (!signer) throw new Error("Cannot sign calendar event");
+  const sig = await signer.signEvent(eventTemplate);
+  return pool.publish({ ...eventTemplate, ...sig, pubkey: identity.pubkey });
 }
 
-export function deleteCalendarEvent(
+export async function deleteCalendarEvent(
   eventId: string,
   identity: { nsec: string | null; pubkey: string },
   pool: { publish: (evt: any) => Promise<Map<string, boolean>> },
 ): Promise<Map<string, boolean>> {
-  if (!identity.nsec) return Promise.reject(new Error("Cannot sign deletion"));
-
-  const decoded = decode(identity.nsec);
-  if (decoded.type !== "nsec") return Promise.reject(new Error("Cannot sign deletion"));
-  const sk = decoded.data;
-
   const eventTemplate = {
     kind: 5,
     created_at: Math.floor(Date.now() / 1000),
@@ -138,8 +139,18 @@ export function deleteCalendarEvent(
     content: "",
   };
 
-  const signed = finalizeEvent(eventTemplate, sk);
-  return pool.publish(signed);
+  if (identity.nsec) {
+    const decoded = decode(identity.nsec);
+    if (decoded.type !== "nsec") throw new Error("Cannot sign deletion");
+    const signed = finalizeEvent(eventTemplate, decoded.data);
+    return pool.publish(signed);
+  }
+
+  const { useIdentityStore } = await import("@/lib/stores/identity");
+  const signer = useIdentityStore.getState().getSigner();
+  if (!signer) throw new Error("Cannot sign deletion");
+  const sig = await signer.signEvent(eventTemplate);
+  return pool.publish({ ...eventTemplate, ...sig, pubkey: identity.pubkey });
 }
 
 export function parseCalendarEventFromNostr(event: {
@@ -167,7 +178,7 @@ export function parseCalendarEventFromNostr(event: {
   const endAt = parseInt(endTag, 10) * 1000;
   if (isNaN(startAt) || isNaN(endAt)) return null;
 
-  const guestPubkeys = event.tags.filter((t) => t[0] === "p").map((t) => t[1]);
+  const guestPubkeys = event.tags.filter((t) => t[0] === "p" && typeof t[1] === "string" && t[1].length > 0).map((t) => t[1]);
   const location = tagMap.get("location")?.[0];
 
   return {

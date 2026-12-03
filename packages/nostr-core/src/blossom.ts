@@ -6,15 +6,20 @@ export interface BlossomServer {
   url: string;
 }
 
-function getSigner(sk: Uint8Array) {
+export type BlossomSigner =
+  | Uint8Array
+  | ((t: { kind: number; tags: string[][]; content: string; created_at: number }) => Promise<any> | any);
+
+function getSigner(skOrSigner: BlossomSigner) {
+  if (typeof skOrSigner === "function") return skOrSigner;
   return (t: { kind: number; tags: string[][]; content: string; created_at: number }) =>
-    finalizeEvent(t, sk);
+    finalizeEvent(t, skOrSigner);
 }
 
 export async function uploadBlob(
   server: BlossomServer,
   file: File,
-  sk: Uint8Array,
+  sk: BlossomSigner,
   onProgress?: (percent: number) => void,
   signal?: AbortSignal
 ): Promise<AttachmentRef> {
@@ -73,7 +78,7 @@ export async function uploadBlob(
 
 export async function downloadBlob(
   ref: AttachmentRef,
-  sk: Uint8Array,
+  sk: BlossomSigner,
   serverUrl: string
 ): Promise<ArrayBuffer> {
   const authToken = await nip98.getToken(
@@ -93,7 +98,7 @@ export async function downloadBlob(
 export async function deleteBlob(
   server: BlossomServer,
   sha256: string,
-  sk: Uint8Array
+  sk: BlossomSigner
 ): Promise<void> {
   const authToken = await nip98.getToken(
     `${server.url}/${sha256}`,
